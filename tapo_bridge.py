@@ -145,6 +145,8 @@ async def discover_cameras():
                     "soundLine": "Clear",
                     "battery": bat,
                     "last_ts": str(feats.get("last_alert_timestamp") or ""),
+                    "last_seen": time.time(),
+                    "last_bat_poll": 0.0,
                     "active_until": 0.0,
                 }
                 print(f"[Discovered] {CAMERAS[did]['name']} ({model}, {kind}) @ {ip}")
@@ -171,11 +173,24 @@ async def poll_loop():
                 print(f"[Discover Error] {e}")
 
         for did, entry in list(CAMERAS.items()):
+            if entry["kind"] == "tapo-battery":
+                if entry["active_until"] > 0 and now >= entry["active_until"]:
+                    entry["active_until"] = 0.0
+                    entry["motion"] = "inactive"
+                    entry["person"] = "clear"
+                    entry["pet"] = "clear"
+                    entry["vehicle"] = "clear"
+                    entry["soundLine"] = "Clear"
+                if now - entry.get("last_bat_poll", 0.0) < 60.0:
+                    continue
+                entry["last_bat_poll"] = now
+
             dev = entry["dev"]
             try:
                 await dev.update()
                 feats = {k: v.value for k, v in dev.features.items()}
                 entry["online"] = True
+                entry["last_seen"] = now
                 entry["power"] = "on" if feats.get("state", True) else "off"
                 if "battery_level" in feats and feats["battery_level"] is not None:
                     entry["battery"] = int(feats["battery_level"])
@@ -206,8 +221,11 @@ async def poll_loop():
                     entry["vehicle"] = "clear"
                     entry["soundLine"] = "Clear"
             except Exception as e:
-                entry["online"] = False
-                print(f"[Poll Error] {entry['name']}: {e}")
+                if entry["kind"] == "tapo-battery" and (now - entry.get("last_seen", now)) < 86400:
+                    entry["online"] = True
+                else:
+                    entry["online"] = False
+                    print(f"[Poll Error] {entry['name']}: {e}")
 
         await asyncio.sleep(2.5)
 
@@ -343,6 +361,8 @@ async def ext_sync_loop():
     await asyncio.sleep(5)
     while True:
         for did, entry in list(CAMERAS.items()):
+            if entry["kind"] == "tapo-battery":
+                continue
             try:
                 nv_val, spot_val, alarm_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
                 entry["nightVision"] = nv_val
