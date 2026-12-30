@@ -17,6 +17,7 @@ local CAP_PTZ = capabilities["yellowdrum27443.ptzPreset"]
 local HTTP_PORT = 5062
 local UDP_PORT = 5063
 local cached_ip = nil
+local fail_count = 0
 
 local PROFILE_MAP = {
   ["tapo-basic"] = "tapo-basic-v5",
@@ -138,14 +139,29 @@ local function apply_state(device, item)
   end
 end
 
+local function mark_all_offline(driver)
+  fail_count = fail_count + 1
+  if fail_count >= 2 then
+    for _, dev in ipairs(driver:get_devices()) do
+      dev:set_field("last_sig", nil)
+      dev:offline()
+    end
+  end
+end
+
 local function sync_all(driver)
   local ip = discover_bridge(driver)
-  if not ip then return end
+  if not ip then
+    mark_all_offline(driver)
+    return
+  end
   local res = http_json("GET", string.format("http://%s:%d/api/devices", ip, HTTP_PORT))
   if not res or not res.devices then
     cached_ip = nil
+    mark_all_offline(driver)
     return
   end
+  fail_count = 0
   local by_dni = {}
   for _, item in ipairs(res.devices) do
     by_dni["tapo-" .. item.id] = item
