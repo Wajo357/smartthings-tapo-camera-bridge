@@ -61,6 +61,10 @@ def classify_kind(model):
     return "tapo-basic"
 
 def read_pytapo_status(ip, kind):
+    with get_pytapo_lock(ip):
+        return _read_pytapo_locked(ip, kind)
+
+def _read_pytapo_locked(ip, kind):
     nv = "Smart Mode" if kind in ("tapo-ptz", "tapo-color") else "Auto"
     spot = "off"
     try:
@@ -230,6 +234,12 @@ async def poll_loop():
         await asyncio.sleep(2.5)
 
 PYTAPO_CLIENTS = {}
+PYTAPO_LOCKS = {}
+
+def get_pytapo_lock(ip):
+    if ip not in PYTAPO_LOCKS:
+        PYTAPO_LOCKS[ip] = threading.Lock()
+    return PYTAPO_LOCKS[ip]
 
 def get_pytapo(ip):
     if ip not in PYTAPO_CLIENTS:
@@ -237,6 +247,10 @@ def get_pytapo(ip):
     return PYTAPO_CLIENTS[ip]
 
 def run_pytapo_cmd(ip, action, val):
+    with get_pytapo_lock(ip):
+        _run_pytapo_locked(ip, action, val)
+
+def _run_pytapo_locked(ip, action, val):
     try:
         t = get_pytapo(ip)
         _exec_pytapo(t, action, val)
