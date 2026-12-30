@@ -267,10 +267,7 @@ def _run_pytapo_locked(ip, action, val):
 
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
-        on = bool(val)
-        cur = str(t.getWhitelampStatus().get("status", 0)) == "1"
-        if cur != on:
-            t.reverseWhitelampStatus()
+        t.reverseWhitelampStatus()
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "nightVision":
@@ -340,6 +337,7 @@ async def handle_command(request):
     if not entry:
         return web.json_response({"ok": False, "error": "Camera not found"}, status=404)
 
+    entry["last_cmd_ts"] = time.time()
     try:
         if target == "main":
             await entry["dev"].set_state(on)
@@ -391,7 +389,10 @@ async def ext_sync_loop():
             if entry["kind"] == "tapo-battery":
                 continue
             try:
+                t_start = time.time()
                 nv_val, spot_val, alarm_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+                if entry.get("last_cmd_ts", 0.0) > t_start - 2.0:
+                    continue
                 entry["nightVision"] = nv_val
                 if entry["kind"] == "tapo-ptz":
                     entry["spotlight"] = spot_val
