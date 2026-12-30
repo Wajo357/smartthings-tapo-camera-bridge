@@ -262,7 +262,9 @@ def _run_pytapo_locked(ip, action, val):
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
         on = bool(val)
-        t.setForceWhitelampState(on)
+        cur = str(t.getWhitelampStatus().get("status", 0)) == "1"
+        if cur != on:
+            t.reverseWhitelampStatus()
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "nightVision":
