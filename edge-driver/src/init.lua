@@ -28,6 +28,19 @@ local PROFILE_MAP = {
   ["tapo-ptz"] = "tapo-ptz-v6"
 }
 
+local function emit_delta(device, key, val, event_obj, comp_id)
+  local fk = "ev_" .. key
+  if device:get_field(fk) == val then return end
+  device:set_field(fk, val)
+  if comp_id then
+    if device.profile and device.profile.components and device.profile.components[comp_id] then
+      device:emit_component_event(device.profile.components[comp_id], event_obj)
+    end
+  else
+    device:emit_event(event_obj)
+  end
+end
+
 local function discover_bridge(driver)
   for _, dev in ipairs(driver:get_devices()) do
     if dev.preferences and dev.preferences.bridgeIpOverride and dev.preferences.bridgeIpOverride ~= "" then
@@ -83,66 +96,65 @@ local function apply_state(device, item)
     device:set_field("applied_profile", target_prof)
   end
 
-  local sig = table.concat({
-    tostring(item.online),
-    tostring(item.power),
-    tostring(item.spotlight),
-    tostring(item.autoAlarm),
-    tostring(item.autoTrack),
-    tostring(item.led),
-    tostring(item.petEnabled),
-    tostring(item.nightVision),
-    tostring(item.ptzPreset),
-    tostring(item.motion),
-    tostring(item.person),
-    tostring(item.pet),
-    tostring(item.vehicle),
-    tostring(item.lineCrossing),
-    tostring(item.tamper),
-    tostring(item.sound),
-    tostring(item.battery)
-  }, "|")
-
-  if device:get_field("last_sig") == sig then
-    return
-  end
-  device:set_field("last_sig", sig)
-
   if item.online == false then
-    device:offline()
+    if device:get_field("ev_online") ~= false then
+      device:set_field("ev_online", false)
+      device:offline()
+    end
     return
-  else
+  elseif device:get_field("ev_online") ~= true then
+    device:set_field("ev_online", true)
     device:online()
   end
 
-  device:emit_event(item.power == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+  local pwr = (item.power == "on") and "on" or "off"
+  emit_delta(device, "power", pwr, pwr == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+
   if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode") then
-    device:emit_event(CAP_COLOR_NV.mode(item.nightVision or "Smart Mode"))
+    local nv = item.nightVision or "Smart Mode"
+    emit_delta(device, "nv", nv, CAP_COLOR_NV.mode(nv))
   else
-    device:emit_event(CAP_NV.mode(item.nightVision or "Auto"))
+    local nv = item.nightVision or "Auto"
+    emit_delta(device, "nv", nv, CAP_NV.mode(nv))
   end
+
   if device:supports_capability_by_id("yellowdrum27443.ptzPreset") then
-    device:emit_event(CAP_PTZ.preset(item.ptzPreset or "Preset 1"))
+    local ptz = item.ptzPreset or "Preset 1"
+    emit_delta(device, "ptz", ptz, CAP_PTZ.preset(ptz))
   end
-  device:emit_event(capabilities.motionSensor.motion(item.motion == "active" and "active" or "inactive"))
-  device:emit_event(CAP_PERSON.person(item.person == "detected" and "Detected" or "Clear"))
-  device:emit_event(CAP_PET.pet(item.pet == "detected" and "Detected" or "Clear"))
-  device:emit_event(CAP_VEHICLE.vehicle(item.vehicle == "detected" and "Detected" or "Clear"))
-  device:emit_event(CAP_LC.lineCrossing(item.lineCrossing == "detected" and "Detected" or "Clear"))
-  device:emit_event(CAP_TAMPER.tamper(item.tamper == "detected" and "Detected" or "Clear"))
-  device:emit_event(CAP_SOUND.sound(item.sound or "Clear"))
+
+  local mot = (item.motion == "active") and "active" or "inactive"
+  emit_delta(device, "motion", mot, capabilities.motionSensor.motion(mot))
+
+  local per = (item.person == "detected") and "Detected" or "Clear"
+  emit_delta(device, "person", per, CAP_PERSON.person(per))
+
+  if device:supports_capability_by_id("yellowdrum27443.petDetection") then
+    local pet = (item.pet == "detected") and "Detected" or "Clear"
+    emit_delta(device, "pet", pet, CAP_PET.pet(pet))
+  end
+
+  if device:supports_capability_by_id("yellowdrum27443.vehicleDetection") then
+    local veh = (item.vehicle == "detected") and "Detected" or "Clear"
+    emit_delta(device, "vehicle", veh, CAP_VEHICLE.vehicle(veh))
+  end
+
+  local lc = (item.lineCrossing == "detected") and "Detected" or "Clear"
+  emit_delta(device, "lc", lc, CAP_LC.lineCrossing(lc))
+
+  local tm = (item.tamper == "detected") and "Detected" or "Clear"
+  emit_delta(device, "tamper", tm, CAP_TAMPER.tamper(tm))
+
+  local snd = item.sound or "Clear"
+  emit_delta(device, "sound", snd, CAP_SOUND.sound(snd))
 
   if type(item.battery) == "number" and device:supports_capability_by_id("battery") then
-    device:emit_event(capabilities.battery.battery(item.battery))
+    emit_delta(device, "battery", item.battery, capabilities.battery.battery(item.battery))
   end
 
-  if device.profile and device.profile.components then
-    for _, comp_id in ipairs({ "spotlight", "autoTrack", "autoAlarm", "led", "petEnabled" }) do
-      if device.profile.components[comp_id] then
-        device:emit_component_event(device.profile.components[comp_id],
-          item[comp_id] == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
-      end
-    end
+  for _, comp_id in ipairs({ "spotlight", "autoTrack", "autoAlarm", "led", "petEnabled" }) do
+    local st = (item[comp_id] == "on") and "on" or "off"
+    emit_delta(device, comp_id, st, st == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off(), comp_id)
   end
 end
 

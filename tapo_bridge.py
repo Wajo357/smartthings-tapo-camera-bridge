@@ -348,6 +348,7 @@ async def handle_devices(request):
             "power": e["power"],
             "spotlight": e["spotlight"],
             "autoAlarm": e["autoAlarm"],
+            "autoTrack": e.get("autoTrack", "off"),
             "led": e["led"],
             "petEnabled": e["petEnabled"],
             "nightVision": e["nightVision"],
