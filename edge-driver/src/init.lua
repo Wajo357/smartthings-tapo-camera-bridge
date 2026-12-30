@@ -158,11 +158,20 @@ local function apply_state(device, item)
   end
 end
 
+local EV_KEYS = {"online","power","nv","ptz","motion","person","pet","vehicle","lc","tamper","sound","battery","spotlight","autoTrack","autoAlarm","led","petEnabled"}
+
+local function clear_ev_fields(device)
+  for _, k in ipairs(EV_KEYS) do
+    device:set_field("ev_" .. k, nil)
+  end
+end
+
 local function mark_all_offline(driver)
   fail_count = fail_count + 1
   if fail_count >= 5 then
     for _, dev in ipairs(driver:get_devices()) do
-      dev:set_field("last_sig", nil)
+      clear_ev_fields(dev)
+      dev:set_field("ev_online", false)
       dev:offline()
     end
   end
@@ -233,9 +242,12 @@ local function command_switch(driver, device, command)
     state = on and "on" or "off"
   })
   if res and res.ok then
+    local st = on and "on" or "off"
     if comp == "main" then
+      device:set_field("ev_power", st)
       device:emit_event(on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
     elseif device.profile and device.profile.components and device.profile.components[comp] then
+      device:set_field("ev_" .. comp, st)
       device:emit_component_event(device.profile.components[comp],
         on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
     end
@@ -253,6 +265,7 @@ local function command_night_vision(driver, device, command)
     mode = mode
   })
   if res and res.ok then
+    device:set_field("ev_nv", mode)
     if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode", "main") then
       device:emit_event(CAP_COLOR_NV.mode(mode))
     else
@@ -272,18 +285,19 @@ local function command_ptz_preset(driver, device, command)
     preset = preset
   })
   if res and res.ok then
+    device:set_field("ev_ptz", preset)
     device:emit_event(CAP_PTZ.preset(preset))
   end
 end
 
 local function device_init(driver, device)
-  device:set_field("last_sig", nil)
+  clear_ev_fields(device)
   device:set_field("applied_profile", nil)
   cosock.spawn(function() sync_all(driver) end)
 end
 
 local function device_info_changed(driver, device, event, args)
-  device:set_field("last_sig", nil)
+  clear_ev_fields(device)
   cosock.spawn(function() sync_all(driver) end)
 end
 
@@ -310,7 +324,7 @@ local tapo_driver = Driver("tapo-camera-bridge", {
     },
     [capabilities.refresh.ID] = {
       [capabilities.refresh.commands.refresh.NAME] = function(driver)
-        for _, d in ipairs(driver:get_devices()) do d:set_field("last_sig", nil) end
+        for _, d in ipairs(driver:get_devices()) do clear_ev_fields(d) end
         sync_all(driver)
       end
     }
