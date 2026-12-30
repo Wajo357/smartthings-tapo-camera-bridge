@@ -110,7 +110,7 @@ local function apply_state(device, item)
   local pwr = (item.power == "on") and "on" or "off"
   emit_delta(device, "power", pwr, pwr == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
 
-  if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode") then
+  if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode", "main") then
     local nv = item.nightVision or "Smart Mode"
     emit_delta(device, "nv", nv, CAP_COLOR_NV.mode(nv))
   else
@@ -118,7 +118,7 @@ local function apply_state(device, item)
     emit_delta(device, "nv", nv, CAP_NV.mode(nv))
   end
 
-  if device:supports_capability_by_id("yellowdrum27443.ptzPreset") then
+  if device:supports_capability_by_id("yellowdrum27443.ptzPreset", "main") then
     local ptz = item.ptzPreset or "Preset 1"
     emit_delta(device, "ptz", ptz, CAP_PTZ.preset(ptz))
   end
@@ -129,12 +129,12 @@ local function apply_state(device, item)
   local per = (item.person == "detected") and "Detected" or "Clear"
   emit_delta(device, "person", per, CAP_PERSON.person(per))
 
-  if device:supports_capability_by_id("yellowdrum27443.petDetection") then
+  if device:supports_capability_by_id("yellowdrum27443.petDetection", "main") then
     local pet = (item.pet == "detected") and "Detected" or "Clear"
     emit_delta(device, "pet", pet, CAP_PET.pet(pet))
   end
 
-  if device:supports_capability_by_id("yellowdrum27443.vehicleDetection") then
+  if device:supports_capability_by_id("yellowdrum27443.vehicleDetection", "main") then
     local veh = (item.vehicle == "detected") and "Detected" or "Clear"
     emit_delta(device, "vehicle", veh, CAP_VEHICLE.vehicle(veh))
   end
@@ -148,7 +148,7 @@ local function apply_state(device, item)
   local snd = item.sound or "Clear"
   emit_delta(device, "sound", snd, CAP_SOUND.sound(snd))
 
-  if type(item.battery) == "number" and device:supports_capability_by_id("battery") then
+  if type(item.battery) == "number" and device:supports_capability_by_id("battery", "main") then
     emit_delta(device, "battery", item.battery, capabilities.battery.battery(item.battery))
   end
 
@@ -253,7 +253,7 @@ local function command_night_vision(driver, device, command)
     mode = mode
   })
   if res and res.ok then
-    if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode") then
+    if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode", "main") then
       device:emit_event(CAP_COLOR_NV.mode(mode))
     else
       device:emit_event(CAP_NV.mode(mode))
