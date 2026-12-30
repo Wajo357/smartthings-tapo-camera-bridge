@@ -441,14 +441,16 @@ async def handle_command(request):
         print(f"[Cmd Error] {entry['name']} ({target}): {err}")
         return web.json_response({"ok": False, "error": str(err)}, status=500)
 
-EXT_SEM = asyncio.Semaphore(4)
+EXT_SEM = asyncio.Semaphore(2)
 
 async def _sync_one_ext(entry):
-    while USER_CMD_COUNT > 0:
-        await asyncio.sleep(0.2)
-    if entry["kind"] == "tapo-battery":
+    if USER_CMD_COUNT > 0 or entry["kind"] == "tapo-battery":
+        return
+    if time.time() - entry.get("last_cmd_ts", 0.0) < 10.0:
         return
     async with EXT_SEM:
+        if USER_CMD_COUNT > 0:
+            return
         try:
             t_start = time.time()
             nv_val, spot_val, alarm_val, track_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
@@ -463,13 +465,14 @@ async def _sync_one_ext(entry):
                 entry["autoAlarm"] = alarm_val
         except Exception:
             pass
+        await asyncio.sleep(0.5)
 
 async def ext_sync_loop():
-    await asyncio.sleep(2)
+    await asyncio.sleep(10)
     while True:
-        if CAMERAS:
+        if CAMERAS and USER_CMD_COUNT == 0:
             await asyncio.gather(*(_sync_one_ext(entry) for entry in list(CAMERAS.values())))
-        await asyncio.sleep(3)
+        await asyncio.sleep(30)
 
 async def main():
     threading.Thread(target=udp_beacon, daemon=True).start()
