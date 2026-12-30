@@ -344,8 +344,8 @@ async def handle_command(request):
             entry["power"] = "on" if on else "off"
             print(f"[Cmd] {entry['name']} Privacy/Power -> {entry['power']}")
         elif target == "spotlight":
-            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "spotlight", on)
             entry["spotlight"] = "on" if on else "off"
+            asyncio.create_task(asyncio.to_thread(run_pytapo_cmd, entry["ip"], "spotlight", on))
             print(f"[Cmd] {entry['name']} Spotlight -> {entry['spotlight']}")
         elif target == "autoAlarm":
             await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoAlarm", on)
