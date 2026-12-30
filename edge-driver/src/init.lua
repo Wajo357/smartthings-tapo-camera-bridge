@@ -29,6 +29,8 @@ local PROFILE_MAP = {
 }
 
 local function emit_delta(device, key, val, event_obj, comp_id)
+  local hold_ts = device:get_field("cmd_ts_" .. key) or 0
+  if os.time() - hold_ts < 6 then return end
   local fk = "ev_" .. key
   if device:get_field(fk) == val then return end
   device:set_field(fk, val)
@@ -253,9 +255,11 @@ local function command_switch(driver, device, command)
     local st = on and "on" or "off"
     if comp == "main" then
       device:set_field("ev_power", st)
+      device:set_field("cmd_ts_power", os.time())
       device:emit_event(on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
     elseif device.profile and device.profile.components and device.profile.components[comp] then
       device:set_field("ev_" .. comp, st)
+      device:set_field("cmd_ts_" .. comp, os.time())
       device:emit_component_event(device.profile.components[comp],
         on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
     end
@@ -274,6 +278,7 @@ local function command_night_vision(driver, device, command)
   })
   if res and res.ok then
     device:set_field("ev_nv", mode)
+    device:set_field("cmd_ts_nv", os.time())
     if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode", "main") then
       device:emit_event(CAP_COLOR_NV.mode(mode))
     else
@@ -294,6 +299,7 @@ local function command_ptz_preset(driver, device, command)
   })
   if res and res.ok then
     device:set_field("ev_ptz", preset)
+    device:set_field("cmd_ts_ptz", os.time())
     device:emit_event(CAP_PTZ.preset(preset))
   end
 end
