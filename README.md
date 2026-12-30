@@ -38,14 +38,14 @@ Community-built bridge running on a Raspberry Pi or always-on Linux machine (`ta
 ## Quick Setup Guide
 
 ### Step 1: Install the SmartThings Edge Driver
-1. Enroll your SmartThings Hub in the [**Wajo357 SmartThings Edge Drivers**](https://smartthings.com) channel and install **Unofficial LAN Bridge for Tapo Cameras** onto your hub.
+1. Enroll your SmartThings Hub in the [**Wajo357 SmartThings Edge Drivers**](https://smartthings.com/invite/WnlLK5ZN3B2K) channel and install **Unofficial LAN Bridge for Tapo Cameras** onto your hub.
    *(Developers can also package and install `edge-driver/` directly using the SmartThings CLI.)*
 
 ### Step 2: Set Up the Raspberry Pi Bridge
 Clone this repository on your Raspberry Pi and run the interactive installer:
 
 ```bash
-git clone https://github.com ~/tapo-lan-bridge
+git clone https://github.com/Wajo357/smartthings-tapo-camera-bridge.git ~/tapo-lan-bridge
 cd ~/tapo-lan-bridge
 ./install.sh
 ```
