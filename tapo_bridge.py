@@ -167,6 +167,8 @@ async def discover_cameras():
             except Exception:
                 pass
 
+POLL_SEM = asyncio.Semaphore(4)
+
 async def _poll_one_camera(entry, now):
     if entry["kind"] == "tapo-battery":
         if entry["active_until"] > 0 and now >= entry["active_until"]:
@@ -181,44 +183,48 @@ async def _poll_one_camera(entry, now):
         entry["last_bat_poll"] = now
 
     dev = entry["dev"]
-    try:
-        await asyncio.wait_for(dev.update(), timeout=3.0)
-        feats = {k: v.value for k, v in dev.features.items()}
-        entry["online"] = True
-        entry["last_seen"] = now
-        entry["power"] = "on" if feats.get("state", True) else "off"
-        if "battery_level" in feats and feats["battery_level"] is not None:
-            entry["battery"] = int(feats["battery_level"])
-        if "led" in feats:
-            entry["led"] = "on" if feats["led"] else "off"
-        if "pet_detection" in feats:
-            entry["petEnabled"] = "on" if feats["pet_detection"] else "off"
-
-        ts = str(feats.get("last_alert_timestamp") or "")
-        atype = feats.get("last_alert_type")
-        if ts and ts != "None" and ts != entry["last_ts"]:
-            entry["last_ts"] = ts
-            cat = parse_alert_category(atype)
-            entry["motion"] = "active"
-            entry["person"] = "detected" if cat == "person" else "clear"
-            entry["pet"] = "detected" if cat == "pet" else "clear"
-            entry["vehicle"] = "detected" if cat == "vehicle" else "clear"
-            entry["soundLine"] = cat if cat in ("Line Crossing", "Baby Cry", "Bark", "Meow", "Glass Break") else "Clear"
-            entry["active_until"] = now + ALERT_HOLD_SECONDS
-            print(f"[Alert] {entry['name']}: type={atype} -> cat={cat} ({ts})")
-        elif entry["active_until"] > 0 and now >= entry["active_until"]:
-            entry["active_until"] = 0.0
-            entry["motion"] = "inactive"
-            entry["person"] = "clear"
-            entry["pet"] = "clear"
-            entry["vehicle"] = "clear"
-            entry["soundLine"] = "Clear"
-    except Exception as e:
-        if entry["kind"] == "tapo-battery" and (now - entry.get("last_seen", now)) < 86400:
+    async with POLL_SEM:
+        try:
+            await asyncio.wait_for(dev.update(), timeout=6.0)
+            feats = {k: v.value for k, v in dev.features.items()}
+            entry["fail_count"] = 0
             entry["online"] = True
-        else:
-            entry["online"] = False
-            print(f"[Poll Error] {entry['name']}: {type(e).__name__}")
+            entry["last_seen"] = now
+            entry["power"] = "on" if feats.get("state", True) else "off"
+            if "battery_level" in feats and feats["battery_level"] is not None:
+                entry["battery"] = int(feats["battery_level"])
+            if "led" in feats:
+                entry["led"] = "on" if feats["led"] else "off"
+            if "pet_detection" in feats:
+                entry["petEnabled"] = "on" if feats["pet_detection"] else "off"
+
+            ts = str(feats.get("last_alert_timestamp") or "")
+            atype = feats.get("last_alert_type")
+            if ts and ts != "None" and ts != entry["last_ts"]:
+                entry["last_ts"] = ts
+                cat = parse_alert_category(atype)
+                entry["motion"] = "active"
+                entry["person"] = "detected" if cat == "person" else "clear"
+                entry["pet"] = "detected" if cat == "pet" else "clear"
+                entry["vehicle"] = "detected" if cat == "vehicle" else "clear"
+                entry["soundLine"] = cat if cat in ("Line Crossing", "Baby Cry", "Bark", "Meow", "Glass Break") else "Clear"
+                entry["active_until"] = now + ALERT_HOLD_SECONDS
+                print(f"[Alert] {entry['name']}: type={atype} -> cat={cat} ({ts})")
+            elif entry["active_until"] > 0 and now >= entry["active_until"]:
+                entry["active_until"] = 0.0
+                entry["motion"] = "inactive"
+                entry["person"] = "clear"
+                entry["pet"] = "clear"
+                entry["vehicle"] = "clear"
+                entry["soundLine"] = "Clear"
+        except Exception as e:
+            if entry["kind"] == "tapo-battery" and (now - entry.get("last_seen", now)) < 86400:
+                entry["online"] = True
+            else:
+                entry["fail_count"] = entry.get("fail_count", 0) + 1
+                if entry["fail_count"] >= 2:
+                    entry["online"] = False
+                    print(f"[Poll Error] {entry['name']}: {type(e).__name__}")
 
 async def discovery_loop():
     while True:
@@ -233,7 +239,7 @@ async def poll_loop():
         now = time.time()
         if CAMERAS:
             await asyncio.gather(*(_poll_one_camera(entry, now) for entry in list(CAMERAS.values())))
-        await asyncio.sleep(2.0)
+        await asyncio.sleep(2.5)
 
 PYTAPO_CLIENTS = {}
 PYTAPO_LOCKS = {}
