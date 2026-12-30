@@ -1,27 +1,41 @@
 # Unofficial LAN Bridge for Tapo Cameras & SmartThings
 
-Community-built bridge running on a Raspberry Pi or always-on Linux machine (`tapo_bridge.py`, HTTP `:5062` / UDP `:5063`) paired with a SmartThings Edge LAN driver (`edge-driver/`) for TP-Link Tapo Wi-Fi, Floodlight, Battery, and Pan/Tilt (PTZ) Cameras (`C110`, `C120`, `C425`, `C520WS`, etc.).
+Community-built bridge running on a Raspberry Pi or always-on Linux machine (`tapo_bridge.py`, HTTP `:5062` / UDP `:5063`) paired with a SmartThings Edge LAN driver (`edge-driver/`) for TP-Link Tapo Wi-Fi, Color Night Vision, Battery, and Pan/Tilt (PTZ) Cameras (`C110`, `C120`, `C425`, `C520WS`, etc.).
 
 > **Disclaimer:** This is an unofficial, independent project and is not affiliated with, endorsed by, or supported by TP-Link, Tapo, or Samsung SmartThings.
 
 ---
 
 ## Features
-- **100% Local LAN Control (~50–150 ms Latency):** Communicates directly with Tapo cameras on your local subnet using `python-kasa` and `pytapo`—no cloud round-trips required for commands or detections.
-- **Full AI & Sound Detection Sensors:** Exposes real-time **Motion Sensor** (`motionSensor`), **Person Detection** (`Detected` / `Clear`), **Pet / Animal Detection** (`Detected` / `Clear`), **Vehicle Detection** (`Detected` / `Clear`), and **Sound & Line Detection** (`Line Crossing`, `Baby Cry`, `Bark`, `Meow`, `Glass Break`, `Clear`).
-- **Camera Privacy Mode & Settings Controls:**
+- **100% Local LAN Execution (~50–150 ms Control Latency):** Communicates directly with Tapo cameras on your local subnet using `python-kasa` and `pytapo`—zero Tapo cloud round-trips required for commands or detections.
+- **Dedicated AI, Tripwire, Tamper & Sound Sensors:**
+  - **Motion Sensor (`motionSensor`):** Standard binary motion sensor (`active` / `inactive`) compatible with **SmartThings Home Monitor (STHM)**.
+  - **Person Detection:** `Detected` / `Clear`
+  - **Pet / Animal Detection:** `Detected` / `Clear` *(supported on `C120`, `C425`, `C520WS`)*
+  - **Vehicle Detection:** `Detected` / `Clear` *(supported on `C120`, `C425`, `C520WS`)*
+  - **Line Crossing Detection:** `Detected` / `Clear` (configure virtual tripwires in the Tapo app under *Device Settings → Detection → Line-Crossing Detection*)
+  - **Camera Tampering Detection:** `Detected` / `Clear`
+  - **Sound Detection:** `Clear`, `Baby Cry`, `Bark`, `Meow`, `Glass Break`
+- **Two-Way Synced Camera Controls & Settings:**
   - **Camera Power / Privacy Mode (`switch`):** Turn camera active (`On`) or enable Privacy Mode (`Off`).
-  - **Night Vision Mode:** Switch between `Auto`, `Day`, and `Night` directly from SmartThings or Routines.
+  - **Model-Specific Night Vision Mode:**
+    - **Color / Spotlight Cameras (`C120`, `C520WS`):** `Smart Mode`, `Full-Color Mode`, `Infrared Mode`
+    - **IR Cameras (`C110`, `C425`):** `Auto`, `Day`, `Night`
   - **Motion Alarm Armed (`switch`):** Arm or disarm the camera's built-in motion-triggered siren/alarm.
-  - **Status LED (`switch`):** Turn the front status indicator LED on or off (ideal for bedtime/movie night Routines).
-  - **Pet Detection Armed (`switch`):** Enable or disable on-camera Pet AI detection dynamically.
+  - **Status LED (`switch`):** Turn the front status indicator LED on or off (ideal for bedtime or movie night Routines).
+  - **Pet Detection Armed (`switch`):** Enable or disable on-camera Pet AI detection dynamically *(supported on `C120`, `C425`, `C520WS`)*.
 - **Model-Specific Hardware Support:**
-  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v4`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 8`) and **Spotlight / Floodlight** `switch`.
-  - **Battery Cameras (`C425` / `tapo-battery-v4`):** Adds live **Battery** percentage (`0–100%`).
-  - **Spotlight Cameras (`tapo-spotlight-v4`):** Adds **Spotlight** `switch`.
-- **Zero-Config LAN Discovery:** Both the Raspberry Pi bridge (auto-discovers Tapo cameras on your subnet) and the SmartThings Edge driver (auto-discovers the Pi bridge via UDP broadcast on port `5063`) work with zero manual IP entry.
+  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v6`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 8`), **Spotlight / Floodlight** `switch`, and **Auto-Tracking** `switch`.
+  - **Battery Cameras (`C425` / `tapo-battery-v6`):** Adds live **Battery** percentage (`0–100%`) and sleep-aware polling so battery cameras stay online between wake events without draining battery life.
+- **Zero-Config LAN Discovery & Offline Watchdog:** Auto-discovers Tapo cameras on your subnet and auto-discovers the Pi bridge via UDP broadcast on port `5063`. Marks devices offline if the bridge becomes unreachable and automatically migrates existing devices in-place across driver updates without breaking Routines.
 
 *(Note: Live video streaming is not supported in SmartThings LAN Edge drivers. You can keep the official Tapo Cloud-to-Cloud integration linked alongside this driver if you want live video feeds in the SmartThings app.)*
+
+---
+
+## SmartThings Home Monitor (STHM) Integration
+- **Motion & Switches:** Each camera's **Motion Sensor** and **Switch** components appear natively inside **SmartThings Home Monitor → Security** as motion triggers and alarm response actions.
+- **Person-Only Intrusion Alerts:** Because SmartThings Home Monitor only lists standard `motionSensor` devices in its built-in sensor picker, you can trigger STHM alerts exclusively on **Person Detection** (ignoring wind, shadows, or pets) by linking a Virtual Motion Sensor via a SmartThings Routine (*If Camera → Person Detection: Detected → Set Virtual Motion Sensor to Active*).
 
 ---
 
@@ -38,7 +52,7 @@ Community-built bridge running on a Raspberry Pi or always-on Linux machine (`ta
 ## Quick Setup Guide
 
 ### Step 1: Install the SmartThings Edge Driver
-1. Enroll your SmartThings Hub in the [**Wajo357 SmartThings Edge Drivers**](https://smartthings.com/invite/WnlLK5ZN3B2K/invite/WnlLK5ZN3B2K) channel and install **Unofficial LAN Bridge for Tapo Cameras** onto your hub.
+1. Enroll your SmartThings Hub in the [**Wajo357 SmartThings Edge Drivers**](https://smartthings.com/invite/WnlLK5ZN3B2K) channel and install **Unofficial LAN Bridge for Tapo Cameras** onto your hub.
    *(Developers can also package and install `edge-driver/` directly using the SmartThings CLI.)*
 
 ### Step 2: Set Up the Raspberry Pi Bridge
@@ -52,7 +66,7 @@ cd ~/tapo-lan-bridge
 
 During `./install.sh`:
 1. Enter your **TP-Link / Tapo Cloud email and password** when prompted—credentials are saved locally to `tapo_secrets.json` (`chmod 600`) and excluded from Git.
-2. The installer creates a Python virtual environment, installs dependencies, and enables `tapo-bridge.service` on HTTP port `5062` / UDP port `5063`.
+2. The installer creates a Python virtual environment, installs dependencies (with automatic OpenSSL 1.1 compatibility fallback for older Raspberry Pi OS releases), and enables `tapo-bridge.service` on HTTP port `5062` / UDP port `5063`.
 
 ### Step 3: Discover Cameras in SmartThings
 1. Open the **SmartThings** mobile app.
@@ -64,8 +78,8 @@ During `./install.sh`:
 ## Sample SmartThings Routines
 
 ### 1. Pet / Animal Detected in Yard → Alert or Turn On Lights
-- **If:** **Backyard Camera** → *Pet Detection: Detected*
-- **Then:** Send push notification *"Animal detected in the backyard"* or turn on patio lights.
+- **If:** **Garden Cam** → *Pet Detection: Detected*
+- **Then:** Send push notification *"Animal detected in the yard"* or turn on patio lights.
 
 ### 2. Arm Camera Motion Sirens When Away
 - **If:** **Ring Alarm** (or Location Mode) → *Armed Away*
@@ -75,9 +89,9 @@ During `./install.sh`:
 - **If:** Time → *11:00 PM* (or Location Mode → *Night*)
 - **Then:** Turn **OFF** **Status LED** (or turn **OFF** main camera switch for Privacy Mode) on indoor cameras.
 
-### 4. Move Pan/Tilt Camera Preset on Sensor Trigger
+### 4. Move Pan/Tilt Camera Preset & Enable Auto-Tracking on Sensor Trigger
 - **If:** **Gate / Door Sensor** → *Open*
-- **Then:** **Coop Cam** (`C520WS`) → *PTZ Preset: Preset 1*
+- **Then:** **Coop Cam** (`C520WS`) → *PTZ Preset: Preset 1* and turn **ON** **Auto-Tracking**.
 
 ---
 
