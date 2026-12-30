@@ -33,12 +33,6 @@ Community-built bridge running on a Raspberry Pi or always-on Linux machine (`ta
 
 ---
 
-## SmartThings Home Monitor (STHM) Integration
-- **Motion & Switches:** Each camera's **Motion Sensor** and **Switch** components appear natively inside **SmartThings Home Monitor → Security** as motion triggers and alarm response actions.
-- **Person-Only Intrusion Alerts:** Because SmartThings Home Monitor only lists standard `motionSensor` devices in its built-in sensor picker, you can trigger STHM alerts exclusively on **Person Detection** (ignoring wind, shadows, or pets) by linking a Virtual Motion Sensor via a SmartThings Routine (*If Camera → Person Detection: Detected → Set Virtual Motion Sensor to Active*).
-
----
-
 ## Prerequisites
 1. **SmartThings Hub** (V2, V3, Aeotec Smart Home Hub, or Station) on the same local network as your Raspberry Pi.
 2. **Tapo App Settings:**
