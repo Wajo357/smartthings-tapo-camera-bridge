@@ -235,6 +235,7 @@ async def poll_loop():
 
 PYTAPO_CLIENTS = {}
 PYTAPO_LOCKS = {}
+USER_CMD_COUNT = 0
 
 def get_pytapo_lock(ip):
     if ip not in PYTAPO_LOCKS:
@@ -247,8 +248,13 @@ def get_pytapo(ip):
     return PYTAPO_CLIENTS[ip]
 
 def run_pytapo_cmd(ip, action, val):
-    with get_pytapo_lock(ip):
-        _run_pytapo_locked(ip, action, val)
+    global USER_CMD_COUNT
+    USER_CMD_COUNT += 1
+    try:
+        with get_pytapo_lock(ip):
+            _run_pytapo_locked(ip, action, val)
+    finally:
+        USER_CMD_COUNT -= 1
 
 def _run_pytapo_locked(ip, action, val):
     try:
@@ -380,6 +386,8 @@ async def ext_sync_loop():
     await asyncio.sleep(5)
     while True:
         for did, entry in list(CAMERAS.items()):
+            while USER_CMD_COUNT > 0:
+                await asyncio.sleep(0.2)
             if entry["kind"] == "tapo-battery":
                 continue
             try:
