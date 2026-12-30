@@ -179,7 +179,7 @@ end
 
 local function mark_all_offline(driver)
   fail_count = fail_count + 1
-  if fail_count >= 5 then
+  if fail_count >= 10 then
     for _, dev in ipairs(driver:get_devices()) do
       clear_ev_fields(dev)
       dev:set_field("ev_online", false)
