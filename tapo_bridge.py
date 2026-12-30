@@ -81,12 +81,21 @@ def _read_pytapo_locked(ip, kind):
         if kind == "tapo-ptz":
             ws = t.getWhitelampStatus()
             spot = "on" if str(ws.get("status", 0)) == "1" else "off"
+            try:
+                tt = t.getAutoTrackTarget()
+                tinfo = tt.get("target_track", {}).get("target_track_info", tt) if isinstance(tt, dict) else {}
+                track = "on" if str(tinfo.get("enabled", "off")).lower() == "on" else "off"
+            except Exception:
+                track = None
+        else:
+            track = None
         ac = t.getAlertConfig()
         info = ac.get("msg_alarm", {}).get("chn1_msg_alarm_info") or ac.get("msg_alarm", {})
         alarm = "on" if str(info.get("enabled", "off")).lower() == "on" else "off"
     except Exception:
         alarm = None
-    return nv, spot, alarm
+        track = None
+    return nv, spot, alarm, track
 
 def read_initial_nv(ip, kind):
     return read_pytapo_status(ip, kind)[0]
@@ -284,6 +293,8 @@ def _exec_pytapo(t, action, val):
             print(f"[Spotlight Debug] toggled -> {res}")
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
+    elif action == "autoTrack":
+        t.setAutoTrackTarget(bool(val))
     elif action == "nightVision":
         label = str(val).strip()
         nv_map = {
@@ -370,6 +381,10 @@ async def handle_command(request):
             await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoAlarm", on)
             entry["autoAlarm"] = "on" if on else "off"
             print(f"[Cmd] {entry['name']} Motion Alarm Armed -> {entry['autoAlarm']}")
+        elif target == "autoTrack":
+            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoTrack", on)
+            entry["autoTrack"] = "on" if on else "off"
+            print(f"[Cmd] {entry['name']} Auto-Tracking -> {entry['autoTrack']}")
         elif target == "nightVision":
             mode_label = str(data.get("mode") or "Auto")
             await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "nightVision", mode_label)
@@ -409,12 +424,14 @@ async def ext_sync_loop():
                 continue
             try:
                 t_start = time.time()
-                nv_val, spot_val, alarm_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+                nv_val, spot_val, alarm_val, track_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
                 if entry.get("last_cmd_ts", 0.0) > t_start - 2.0:
                     continue
                 entry["nightVision"] = nv_val
                 if entry["kind"] == "tapo-ptz":
                     entry["spotlight"] = spot_val
+                    if track_val is not None:
+                        entry["autoTrack"] = track_val
                 if alarm_val is not None:
                     entry["autoAlarm"] = alarm_val
             except Exception:
