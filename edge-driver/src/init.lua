@@ -166,6 +166,14 @@ local function clear_ev_fields(device)
   end
 end
 
+local EV_KEYS = {"online","power","nv","ptz","motion","person","pet","vehicle","lc","tamper","sound","battery","spotlight","autoTrack","autoAlarm","led","petEnabled"}
+
+local function clear_ev_fields(device)
+  for _, k in ipairs(EV_KEYS) do
+    device:set_field("ev_" .. k, nil)
+  end
+end
+
 local function mark_all_offline(driver)
   fail_count = fail_count + 1
   if fail_count >= 5 then
