@@ -1,0 +1,47 @@
+name: tapo-basic-v4
+components:
+  - id: main
+    label: Tapo Camera
+    capabilities:
+      - id: switch
+        version: 1
+      - id: yellowdrum27443.nightVisionMode
+        version: 1
+      - id: motionSensor
+        version: 1
+      - id: yellowdrum27443.personDetection
+        version: 1
+      - id: yellowdrum27443.petDetection
+        version: 1
+      - id: yellowdrum27443.vehicleDetection
+        version: 1
+      - id: yellowdrum27443.soundAndLineDetection
+        version: 1
+      - id: refresh
+        version: 1
+    categories:
+      - name: Camera
+  - id: autoAlarm
+    label: Motion Alarm Armed
+    capabilities:
+      - id: switch
+        version: 1
+  - id: led
+    label: Status LED
+    capabilities:
+      - id: switch
+        version: 1
+  - id: petEnabled
+    label: Pet Detection Armed
+    capabilities:
+      - id: switch
+        version: 1
+preferences:
+  - name: bridgeIpOverride
+    title: Tapo Bridge IP Override
+    description: Auto-detected via UDP 5063; only needed across VLANs
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""

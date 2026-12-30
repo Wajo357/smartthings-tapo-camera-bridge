@@ -1,0 +1,5 @@
+name: 'Unofficial LAN Bridge for Tapo Cameras'
+packageKey: 'tapo-camera-lan-bridge'
+permissions:
+  lan: {}
+  discovery: {}

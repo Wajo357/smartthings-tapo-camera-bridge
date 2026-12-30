@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -e
+
+cd "$(dirname "$0")"
+echo "=== Unofficial LAN Bridge for Tapo Cameras & SmartThings ==="
+
+PY_BIN=$(command -v python3.11 || command -v python3)
+echo "Using Python: $PY_BIN"
+
+if [ ! -d "venv" ]; then
+  "$PY_BIN" -m venv venv
+fi
+
+./venv/bin/pip install --upgrade pip "setuptools<70" wheel
+./venv/bin/pip install -r requirements.txt
+
+if [ ! -f "tapo_secrets.json" ]; then
+  read -rp "Enter your TP-Link / Tapo Cloud email: " TP_USER
+  read -rsp "Enter your TP-Link / Tapo Cloud password: " TP_PASS
+  echo ""
+  cat << JSON > tapo_secrets.json
+{
+  "username": "$TP_USER",
+  "password": "$TP_PASS"
+}
+JSON
+  chmod 600 tapo_secrets.json
+  echo "Saved credentials to tapo_secrets.json (chmod 600)."
+fi
+
+sudo tee /etc/systemd/system/tapo-bridge.service > /dev/null << SERVICE
+[Unit]
+Description=Tapo Camera LAN Bridge for SmartThings
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$USER
+WorkingDirectory=$(pwd)
+ExecStart=$(pwd)/venv/bin/python3 -u $(pwd)/tapo_bridge.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+SERVICE
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now tapo-bridge.service
+echo "Done! tapo-bridge.service is running on HTTP :5062 / UDP :5063."

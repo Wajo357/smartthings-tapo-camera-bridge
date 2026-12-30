@@ -1,0 +1,93 @@
+# Unofficial LAN Bridge for Tapo Cameras & SmartThings
+
+Community-built bridge running on a Raspberry Pi or always-on Linux machine (`tapo_bridge.py`, HTTP `:5062` / UDP `:5063`) paired with a SmartThings Edge LAN driver (`edge-driver/`) for TP-Link Tapo Wi-Fi, Floodlight, Battery, and Pan/Tilt (PTZ) Cameras (`C110`, `C120`, `C425`, `C520WS`, etc.).
+
+> **Disclaimer:** This is an unofficial, independent project and is not affiliated with, endorsed by, or supported by TP-Link, Tapo, or Samsung SmartThings.
+
+---
+
+## Features
+- **100% Local LAN Control (~50–150 ms Latency):** Communicates directly with Tapo cameras on your local subnet using `python-kasa` and `pytapo`—no cloud round-trips required for commands or detections.
+- **Full AI & Sound Detection Sensors:** Exposes real-time **Motion Sensor** (`motionSensor`), **Person Detection** (`Detected` / `Clear`), **Pet / Animal Detection** (`Detected` / `Clear`), **Vehicle Detection** (`Detected` / `Clear`), and **Sound & Line Detection** (`Line Crossing`, `Baby Cry`, `Bark`, `Meow`, `Glass Break`, `Clear`).
+- **Camera Privacy Mode & Settings Controls:**
+  - **Camera Power / Privacy Mode (`switch`):** Turn camera active (`On`) or enable Privacy Mode (`Off`).
+  - **Night Vision Mode:** Switch between `Auto`, `Day`, and `Night` directly from SmartThings or Routines.
+  - **Motion Alarm Armed (`switch`):** Arm or disarm the camera's built-in motion-triggered siren/alarm.
+  - **Status LED (`switch`):** Turn the front status indicator LED on or off (ideal for bedtime/movie night Routines).
+  - **Pet Detection Armed (`switch`):** Enable or disable on-camera Pet AI detection dynamically.
+- **Model-Specific Hardware Support:**
+  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v4`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 6`) and **Spotlight / Floodlight** `switch`.
+  - **Battery Cameras (`C425` / `tapo-battery-v4`):** Adds live **Battery** percentage (`0–100%`).
+  - **Spotlight Cameras (`tapo-spotlight-v4`):** Adds **Spotlight** `switch`.
+- **Zero-Config LAN Discovery:** Both the Raspberry Pi bridge (auto-discovers Tapo cameras on your subnet) and the SmartThings Edge driver (auto-discovers the Pi bridge via UDP broadcast on port `5063`) work with zero manual IP entry.
+
+*(Note: Live video streaming is not supported in SmartThings LAN Edge drivers. You can keep the official Tapo Cloud-to-Cloud integration linked alongside this driver if you want live video feeds in the SmartThings app.)*
+
+---
+
+## Prerequisites
+1. **SmartThings Hub** (V2, V3, Aeotec Smart Home Hub, or Station) on the same local network as your Raspberry Pi.
+2. **Tapo App Settings:**
+   - Enable **Third-Party Compatibility** in the Tapo app (**Me → Third-Party Services → Third-Party Compatibility → ON**).
+   - Disable **Two-Step Verification** on your TP-Link ID if enabled (**Me → View Account → Two-Step Verification → OFF**), as local TPAP/PAKE authentication requires standard password verification.
+   - Reboot any older camera models once after enabling Third-Party Compatibility if they do not immediately respond on port `443`.
+3. **Raspberry Pi or Linux Host** running Python 3.9+ (Python 3.11 recommended).
+
+---
+
+## Quick Setup Guide
+
+### Step 1: Install the SmartThings Edge Driver
+1. Enroll your SmartThings Hub in the [**Wajo357 SmartThings Edge Drivers**](https://smartthings.com) channel and install **Unofficial LAN Bridge for Tapo Cameras** onto your hub.
+   *(Developers can also package and install `edge-driver/` directly using the SmartThings CLI.)*
+
+### Step 2: Set Up the Raspberry Pi Bridge
+Clone this repository on your Raspberry Pi and run the interactive installer:
+
+```bash
+git clone https://github.com ~/tapo-lan-bridge
+cd ~/tapo-lan-bridge
+./install.sh
+```
+
+During `./install.sh`:
+1. Enter your **TP-Link / Tapo Cloud email and password** when prompted—credentials are saved locally to `tapo_secrets.json` (`chmod 600`) and excluded from Git.
+2. The installer creates a Python virtual environment, installs dependencies, and enables `tapo-bridge.service` on HTTP port `5062` / UDP port `5063`.
+
+### Step 3: Discover Cameras in SmartThings
+1. Open the **SmartThings** mobile app.
+2. Tap **`+` (top-right) → Add device → Scan for nearby devices**.
+3. Within ~5 seconds, all discovered Tapo cameras will appear automatically with their model-appropriate controls and AI detection sensors.
+
+---
+
+## Sample SmartThings Routines
+
+### 1. Pet / Animal Detected in Yard → Alert or Turn On Lights
+- **If:** **Backyard Camera** → *Pet Detection: Detected*
+- **Then:** Send push notification *"Animal detected in the backyard"* or turn on patio lights.
+
+### 2. Arm Camera Motion Sirens When Away
+- **If:** **Ring Alarm** (or Location Mode) → *Armed Away*
+- **Then:** Turn **ON** **Motion Alarm Armed** on outdoor Tapo cameras.
+
+### 3. Bedtime Indoor Privacy & Status LED Off
+- **If:** Time → *11:00 PM* (or Location Mode → *Night*)
+- **Then:** Turn **OFF** **Status LED** (or turn **OFF** main camera switch for Privacy Mode) on indoor cameras.
+
+### 4. Move Pan/Tilt Camera Preset on Sensor Trigger
+- **If:** **Gate / Door Sensor** → *Open*
+- **Then:** **Coop Cam** (`C520WS`) → *PTZ Preset: Preset 1*
+
+---
+
+## Troubleshooting
+- **Camera skipped during discovery:** Confirm **Third-Party Compatibility** is turned ON in the Tapo app and reboot the camera once.
+- **Devices not found during SmartThings Scan:** Verify the service is running with `sudo systemctl status tapo-bridge.service` and confirm UDP port `5063` / TCP port `5062` are open. If your SmartThings Hub and Pi are on different VLANs, open any Tapo camera in SmartThings → **Settings (⋮)** and enter your Pi's IP under **Tapo Bridge IP Override**.
+- **View live bridge logs:** `sudo journalctl -u tapo-bridge.service -f`
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details. Provided "as is", without warranty of any kind.

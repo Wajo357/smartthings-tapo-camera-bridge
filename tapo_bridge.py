@@ -1,0 +1,296 @@
+import asyncio
+import json
+import os
+import socket
+import threading
+import time
+from datetime import datetime, timezone
+from aiohttp import web
+from kasa import Discover, Credentials, Device
+from pytapo import Tapo
+
+HTTP_PORT = 5062
+UDP_PORT = 5063
+ALERT_HOLD_SECONDS = 20
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SECRETS_PATH = os.path.join(BASE_DIR, "tapo_secrets.json")
+
+with open(SECRETS_PATH, "r") as f:
+    SECRETS = json.load(f)
+
+CREDS = Credentials(SECRETS["username"], SECRETS["password"])
+CAMERAS = {}  # device_id -> dict with dev, ip, state, last_ts, active_until
+
+def get_lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+def udp_beacon():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("0.0.0.0", UDP_PORT))
+    while True:
+        try:
+            data, addr = sock.recvfrom(1024)
+            if b"TAPO_BRIDGE_DISCOVER" in data:
+                payload = json.dumps({
+                    "service": "tapo-lan-bridge",
+                    "ip": get_lan_ip(),
+                    "port": HTTP_PORT
+                }).encode("utf-8")
+                sock.sendto(payload, addr)
+        except Exception:
+            time.sleep(0.5)
+
+def classify_kind(model):
+    m = (model or "").upper()
+    if "C520" in m or "C510" in m or "C500" in m:
+        return "tapo-ptz"
+    if "C425" in m or "C420" in m or "C400" in m:
+        return "tapo-battery"
+    return "tapo-basic"
+
+def parse_alert_category(raw_type):
+    t = str(raw_type or "").lower().strip()
+    if not t or t == "none":
+        return None
+    if "person" in t or "human" in t:
+        return "person"
+    if "pet" in t or "animal" in t:
+        return "pet"
+    if "vehicle" in t or "car" in t:
+        return "vehicle"
+    if "line" in t or "cross" in t:
+        return "Line Crossing"
+    if "baby" in t or "cry" in t:
+        return "Baby Cry"
+    if "bark" in t:
+        return "Bark"
+    if "meow" in t:
+        return "Meow"
+    if "glass" in t:
+        return "Glass Break"
+    return "motion"
+
+async def discover_cameras():
+    found = await Discover.discover(credentials=CREDS)
+    for ip, dev in found.items():
+        if dev.device_type != Device.Type.Camera:
+            await dev.disconnect()
+            continue
+        try:
+            await dev.update()
+            did = dev.device_id
+            model = dev.model or "TapoCam"
+            kind = classify_kind(model)
+            feats = {k: v.value for k, v in dev.features.items()}
+            bat = int(feats["battery_level"]) if "battery_level" in feats and feats["battery_level"] is not None else None
+            if did not in CAMERAS:
+                CAMERAS[did] = {
+                    "dev": dev,
+                    "ip": ip,
+                    "id": did,
+                    "name": dev.alias or f"Tapo {model}",
+                    "model": model,
+                    "kind": kind,
+                    "online": True,
+                    "power": "on" if feats.get("state", True) else "off",
+                    "spotlight": "off",
+                    "autoAlarm": "off",
+                    "led": "on" if feats.get("led", True) else "off",
+                    "petEnabled": "on" if feats.get("pet_detection", True) else "off",
+                    "nightVision": "Auto",
+                    "ptzPreset": "Preset 1",
+                    "motion": "inactive",
+                    "person": "clear",
+                    "pet": "clear",
+                    "vehicle": "clear",
+                    "soundLine": "Clear",
+                    "battery": bat,
+                    "last_ts": str(feats.get("last_alert_timestamp") or ""),
+                    "active_until": 0.0,
+                }
+                print(f"[Discovered] {CAMERAS[did]['name']} ({model}, {kind}) @ {ip}")
+            else:
+                CAMERAS[did]["dev"] = dev
+                CAMERAS[did]["ip"] = ip
+                CAMERAS[did]["online"] = True
+        except Exception as e:
+            print(f"[Skip] {ip}: {e}")
+            try:
+                await dev.disconnect()
+            except Exception:
+                pass
+
+async def poll_loop():
+    last_disc = 0.0
+    while True:
+        now = time.time()
+        if now - last_disc > 120 or not CAMERAS:
+            try:
+                await discover_cameras()
+                last_disc = now
+            except Exception as e:
+                print(f"[Discover Error] {e}")
+
+        for did, entry in list(CAMERAS.items()):
+            dev = entry["dev"]
+            try:
+                await dev.update()
+                feats = {k: v.value for k, v in dev.features.items()}
+                entry["online"] = True
+                entry["power"] = "on" if feats.get("state", True) else "off"
+                if "battery_level" in feats and feats["battery_level"] is not None:
+                    entry["battery"] = int(feats["battery_level"])
+                if "led" in feats:
+                    entry["led"] = "on" if feats["led"] else "off"
+                if "pet_detection" in feats:
+                    entry["petEnabled"] = "on" if feats["pet_detection"] else "off"
+
+                ts = str(feats.get("last_alert_timestamp") or "")
+                atype = feats.get("last_alert_type")
+                if ts and ts != "None" and ts != entry["last_ts"]:
+                    entry["last_ts"] = ts
+                    cat = parse_alert_category(atype)
+                    entry["motion"] = "active"
+                    entry["person"] = "detected" if cat == "person" else "clear"
+                    entry["pet"] = "detected" if cat == "pet" else "clear"
+                    entry["vehicle"] = "detected" if cat == "vehicle" else "clear"
+                    entry["soundLine"] = cat if cat in ("Line Crossing", "Baby Cry", "Bark", "Meow", "Glass Break") else "Clear"
+                    entry["active_until"] = now + ALERT_HOLD_SECONDS
+                    print(f"[Alert] {entry['name']}: type={atype} -> cat={cat} ({ts})")
+                elif entry["active_until"] > 0 and now >= entry["active_until"]:
+                    entry["active_until"] = 0.0
+                    entry["motion"] = "inactive"
+                    entry["person"] = "clear"
+                    entry["pet"] = "clear"
+                    entry["vehicle"] = "clear"
+                    entry["soundLine"] = "Clear"
+            except Exception as e:
+                entry["online"] = False
+                print(f"[Poll Error] {entry['name']}: {e}")
+
+        await asyncio.sleep(2.5)
+
+def run_pytapo_cmd(ip, action, val):
+    t = Tapo(ip, "admin", SECRETS["password"])
+    if action == "spotlight":
+        on = bool(val)
+        try:
+            t.setForceWhitelampState(on)
+        except Exception:
+            t.manualFloodlightOp("on" if on else "off")
+    elif action == "autoAlarm":
+        t.setAlarm(bool(val))
+    elif action == "nightVision":
+        mode_map = {"auto": "auto", "day": "off", "night": "on"}
+        t.setDayNightMode(mode_map.get(str(val).lower(), "auto"))
+    elif action == "ptzPreset":
+        pid = str(val).replace("Preset", "").strip() or "1"
+        t.setPreset(pid)
+
+async def handle_health(request):
+    return web.json_response({"ok": True, "cameras": len(CAMERAS)})
+
+async def handle_devices(request):
+    items = []
+    for did, e in CAMERAS.items():
+        items.append({
+            "id": e["id"],
+            "name": e["name"],
+            "model": e["model"],
+            "kind": e["kind"],
+            "online": e["online"],
+            "power": e["power"],
+            "spotlight": e["spotlight"],
+            "autoAlarm": e["autoAlarm"],
+            "led": e["led"],
+            "petEnabled": e["petEnabled"],
+            "nightVision": e["nightVision"],
+            "ptzPreset": e["ptzPreset"],
+            "motion": e["motion"],
+            "person": e["person"],
+            "pet": e["pet"],
+            "vehicle": e["vehicle"],
+            "soundLine": e["soundLine"],
+            "battery": e["battery"],
+        })
+    return web.json_response({"devices": items})
+
+async def handle_command(request):
+    data = await request.json()
+    did = str(data.get("id") or "")
+    target = str(data.get("target") or "main")
+    state = str(data.get("state") or "").lower()
+    on = (state == "on")
+    entry = CAMERAS.get(did)
+    if not entry:
+        return web.json_response({"ok": False, "error": "Camera not found"}, status=404)
+
+    try:
+        if target == "main":
+            await entry["dev"].set_state(on)
+            entry["power"] = "on" if on else "off"
+            print(f"[Cmd] {entry['name']} Privacy/Power -> {entry['power']}")
+        elif target == "spotlight":
+            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "spotlight", on)
+            entry["spotlight"] = "on" if on else "off"
+            print(f"[Cmd] {entry['name']} Spotlight -> {entry['spotlight']}")
+        elif target == "autoAlarm":
+            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoAlarm", on)
+            entry["autoAlarm"] = "on" if on else "off"
+            print(f"[Cmd] {entry['name']} Motion Alarm Armed -> {entry['autoAlarm']}")
+        elif target == "nightVision":
+            mode_label = str(data.get("mode") or "Auto")
+            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "nightVision", mode_label)
+            entry["nightVision"] = mode_label
+            print(f"[Cmd] {entry['name']} Night Vision -> {mode_label}")
+            return web.json_response({"ok": True, "id": did, "target": target, "mode": mode_label})
+        elif target == "led":
+            mod = entry["dev"].modules.get("Led")
+            if mod:
+                await mod.set_led(on)
+            entry["led"] = "on" if on else "off"
+            print(f"[Cmd] {entry['name']} Status LED -> {entry['led']}")
+        elif target == "petEnabled":
+            mod = entry["dev"].modules.get("PetDetection")
+            if mod:
+                await mod.set_enabled(on)
+            entry["petEnabled"] = "on" if on else "off"
+            print(f"[Cmd] {entry['name']} Pet Detection Armed -> {entry['petEnabled']}")
+        elif target == "ptzPreset":
+            preset_label = str(data.get("preset") or "Preset 1")
+            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "ptzPreset", preset_label)
+            entry["ptzPreset"] = preset_label
+            print(f"[Cmd] {entry['name']} PTZ Preset -> {preset_label}")
+            return web.json_response({"ok": True, "id": did, "target": target, "preset": preset_label})
+        return web.json_response({"ok": True, "id": did, "target": target, "state": "on" if on else "off"})
+    except Exception as err:
+        print(f"[Cmd Error] {entry['name']} ({target}): {err}")
+        return web.json_response({"ok": False, "error": str(err)}, status=500)
+
+async def main():
+    threading.Thread(target=udp_beacon, daemon=True).start()
+    asyncio.create_task(poll_loop())
+    app = web.Application()
+    app.router.add_get("/health", handle_health)
+    app.router.add_get("/api/devices", handle_devices)
+    app.router.add_post("/api/command", handle_command)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", HTTP_PORT)
+    await site.start()
+    print(f"Tapo LAN Bridge listening on HTTP :{HTTP_PORT} / UDP :{UDP_PORT}")
+    while True:
+        await asyncio.sleep(3600)
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+tapo_secrets.json
+*.tar
+*.zip
