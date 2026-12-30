@@ -16,7 +16,7 @@ Community-built bridge running on a Raspberry Pi or always-on Linux machine (`ta
   - **Status LED (`switch`):** Turn the front status indicator LED on or off (ideal for bedtime/movie night Routines).
   - **Pet Detection Armed (`switch`):** Enable or disable on-camera Pet AI detection dynamically.
 - **Model-Specific Hardware Support:**
-  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v4`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 6`) and **Spotlight / Floodlight** `switch`.
+  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v4`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 8`) and **Spotlight / Floodlight** `switch`.
   - **Battery Cameras (`C425` / `tapo-battery-v4`):** Adds live **Battery** percentage (`0–100%`).
   - **Spotlight Cameras (`tapo-spotlight-v4`):** Adds **Spotlight** `switch`.
 - **Zero-Config LAN Discovery:** Both the Raspberry Pi bridge (auto-discovers Tapo cameras on your subnet) and the SmartThings Edge driver (auto-discovers the Pi bridge via UDP broadcast on port `5063`) work with zero manual IP entry.
