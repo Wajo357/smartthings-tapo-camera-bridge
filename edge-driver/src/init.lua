@@ -4,6 +4,7 @@ local cosock = require "cosock"
 local socket = require "cosock.socket"
 local http = require "cosock.socket.http"
 local ltn12 = require "ltn12"
+http.TIMEOUT = 4
 local json = require "st.json"
 
 local CAP_PERSON = capabilities["yellowdrum27443.personDetection"]
@@ -243,65 +244,65 @@ end
 local function command_switch(driver, device, command)
   local on = (command.command == "on")
   local comp = command.component or "main"
-  local ip = discover_bridge(driver)
-  if not ip then return end
-  local did = device.device_network_id:gsub("^tapo%-", "")
-  local res = http_json("POST", string.format("http://%s:%d/api/command", ip, HTTP_PORT), {
-    id = did,
-    target = comp,
-    state = on and "on" or "off"
-  })
-  if res and res.ok then
-    local st = on and "on" or "off"
-    if comp == "main" then
-      device:set_field("ev_power", st)
-      device:set_field("cmd_ts_power", os.time())
-      device:emit_event(on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
-    elseif device.profile and device.profile.components and device.profile.components[comp] then
-      device:set_field("ev_" .. comp, st)
-      device:set_field("cmd_ts_" .. comp, os.time())
-      device:emit_component_event(device.profile.components[comp],
-        on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
-    end
+  local st = on and "on" or "off"
+  if comp == "main" then
+    device:set_field("ev_power", st)
+    device:set_field("cmd_ts_power", os.time())
+    device:emit_event(on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+  elseif device.profile and device.profile.components and device.profile.components[comp] then
+    device:set_field("ev_" .. comp, st)
+    device:set_field("cmd_ts_" .. comp, os.time())
+    device:emit_component_event(device.profile.components[comp],
+      on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
   end
+  cosock.spawn(function()
+    local ip = discover_bridge(driver)
+    if not ip then return end
+    local did = device.device_network_id:gsub("^tapo%-", "")
+    http_json("POST", string.format("http://%s:%d/api/command", ip, HTTP_PORT), {
+      id = did,
+      target = comp,
+      state = st
+    })
+  end)
 end
 
 local function command_night_vision(driver, device, command)
   local mode = (command.args and (command.args.mode or command.args[1])) or "Auto"
-  local ip = discover_bridge(driver)
-  if not ip then return end
-  local did = device.device_network_id:gsub("^tapo%-", "")
-  local res = http_json("POST", string.format("http://%s:%d/api/command", ip, HTTP_PORT), {
-    id = did,
-    target = "nightVision",
-    mode = mode
-  })
-  if res and res.ok then
-    device:set_field("ev_nv", mode)
-    device:set_field("cmd_ts_nv", os.time())
-    if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode", "main") then
-      device:emit_event(CAP_COLOR_NV.mode(mode))
-    else
-      device:emit_event(CAP_NV.mode(mode))
-    end
+  device:set_field("ev_nv", mode)
+  device:set_field("cmd_ts_nv", os.time())
+  if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode", "main") then
+    device:emit_event(CAP_COLOR_NV.mode(mode))
+  else
+    device:emit_event(CAP_NV.mode(mode))
   end
+  cosock.spawn(function()
+    local ip = discover_bridge(driver)
+    if not ip then return end
+    local did = device.device_network_id:gsub("^tapo%-", "")
+    http_json("POST", string.format("http://%s:%d/api/command", ip, HTTP_PORT), {
+      id = did,
+      target = "nightVision",
+      mode = mode
+    })
+  end)
 end
 
 local function command_ptz_preset(driver, device, command)
   local preset = (command.args and (command.args.preset or command.args[1])) or "Preset 1"
-  local ip = discover_bridge(driver)
-  if not ip then return end
-  local did = device.device_network_id:gsub("^tapo%-", "")
-  local res = http_json("POST", string.format("http://%s:%d/api/command", ip, HTTP_PORT), {
-    id = did,
-    target = "ptzPreset",
-    preset = preset
-  })
-  if res and res.ok then
-    device:set_field("ev_ptz", preset)
-    device:set_field("cmd_ts_ptz", os.time())
-    device:emit_event(CAP_PTZ.preset(preset))
-  end
+  device:set_field("ev_ptz", preset)
+  device:set_field("cmd_ts_ptz", os.time())
+  device:emit_event(CAP_PTZ.preset(preset))
+  cosock.spawn(function()
+    local ip = discover_bridge(driver)
+    if not ip then return end
+    local did = device.device_network_id:gsub("^tapo%-", "")
+    http_json("POST", string.format("http://%s:%d/api/command", ip, HTTP_PORT), {
+      id = did,
+      target = "ptzPreset",
+      preset = preset
+    })
+  end)
 end
 
 local function device_init(driver, device)
