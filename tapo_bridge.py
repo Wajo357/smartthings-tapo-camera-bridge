@@ -199,10 +199,16 @@ def run_pytapo_cmd(ip, action, val):
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
         on = bool(val)
-        try:
-            t.setForceWhitelampState(on)
-        except Exception:
-            t.manualFloodlightOp("on" if on else "off")
+        for fn in (
+            lambda: t.manualFloodlightOp(on),
+            lambda: t.setForceWhitelampState(on),
+            lambda: t.setForceWhitelampState(on, chn_id=[1]),
+        ):
+            try:
+                fn()
+                break
+            except Exception:
+                pass
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "nightVision":
