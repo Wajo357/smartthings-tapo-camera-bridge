@@ -334,6 +334,10 @@ def _exec_pytapo(t, action, val):
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "autoTrack":
+        t.setSmartTrackConfig("person", bool(val))
+    elif action == "autoAlarm":
+        t.setAlarm(bool(val))
+    elif action == "autoTrack":
         on = bool(val)
         t.setAutoTrackTarget(on)
         try:
