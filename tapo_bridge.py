@@ -77,9 +77,12 @@ def read_pytapo_status(ip, kind):
         if kind == "tapo-ptz":
             ws = t.getWhitelampStatus()
             spot = "on" if str(ws.get("status", 0)) == "1" else "off"
+        ac = t.getAlertConfig()
+        info = ac.get("msg_alarm", {}).get("chn1_msg_alarm_info") or ac.get("msg_alarm", {})
+        alarm = "on" if str(info.get("enabled", "off")).lower() == "on" else "off"
     except Exception:
-        pass
-    return nv, spot
+        alarm = None
+    return nv, spot, alarm
 
 def read_initial_nv(ip, kind):
     return read_pytapo_status(ip, kind)[0]
@@ -183,10 +186,12 @@ async def poll_loop():
 
                 if now - entry.get("last_ext_sync", 0.0) >= 15.0:
                     entry["last_ext_sync"] = now
-                    nv_val, spot_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+                    nv_val, spot_val, alarm_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
                     entry["nightVision"] = nv_val
                     if entry["kind"] == "tapo-ptz":
                         entry["spotlight"] = spot_val
+                    if alarm_val is not None:
+                        entry["autoAlarm"] = alarm_val
 
                 ts = str(feats.get("last_alert_timestamp") or "")
                 atype = feats.get("last_alert_type")
