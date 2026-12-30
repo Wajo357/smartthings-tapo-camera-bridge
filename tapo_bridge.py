@@ -414,30 +414,35 @@ async def handle_command(request):
         print(f"[Cmd Error] {entry['name']} ({target}): {err}")
         return web.json_response({"ok": False, "error": str(err)}, status=500)
 
+EXT_SEM = asyncio.Semaphore(4)
+
+async def _sync_one_ext(entry):
+    while USER_CMD_COUNT > 0:
+        await asyncio.sleep(0.2)
+    if entry["kind"] == "tapo-battery":
+        return
+    async with EXT_SEM:
+        try:
+            t_start = time.time()
+            nv_val, spot_val, alarm_val, track_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+            if entry.get("last_cmd_ts", 0.0) > t_start - 2.0:
+                return
+            entry["nightVision"] = nv_val
+            if entry["kind"] == "tapo-ptz":
+                entry["spotlight"] = spot_val
+                if track_val is not None:
+                    entry["autoTrack"] = track_val
+            if alarm_val is not None:
+                entry["autoAlarm"] = alarm_val
+        except Exception:
+            pass
+
 async def ext_sync_loop():
     await asyncio.sleep(2)
     while True:
-        for did, entry in list(CAMERAS.items()):
-            while USER_CMD_COUNT > 0:
-                await asyncio.sleep(0.2)
-            if entry["kind"] == "tapo-battery":
-                continue
-            try:
-                t_start = time.time()
-                nv_val, spot_val, alarm_val, track_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
-                if entry.get("last_cmd_ts", 0.0) > t_start - 2.0:
-                    continue
-                entry["nightVision"] = nv_val
-                if entry["kind"] == "tapo-ptz":
-                    entry["spotlight"] = spot_val
-                    if track_val is not None:
-                        entry["autoTrack"] = track_val
-                if alarm_val is not None:
-                    entry["autoAlarm"] = alarm_val
-            except Exception:
-                pass
-            await asyncio.sleep(0.3)
-        await asyncio.sleep(2)
+        if CAMERAS:
+            await asyncio.gather(*(_sync_one_ext(entry) for entry in list(CAMERAS.values())))
+        await asyncio.sleep(3)
 
 async def main():
     threading.Thread(target=udp_beacon, daemon=True).start()
