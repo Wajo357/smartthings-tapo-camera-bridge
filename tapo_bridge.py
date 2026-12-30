@@ -62,9 +62,13 @@ def classify_kind(model):
 
 def read_pytapo_status(ip, kind):
     with get_pytapo_lock(ip):
-        return _read_pytapo_locked(ip, kind)
+        try:
+            return _read_pytapo_locked(ip, kind, strict=True)
+        except Exception:
+            PYTAPO_CLIENTS.pop(ip, None)
+            return _read_pytapo_locked(ip, kind, strict=False)
 
-def _read_pytapo_locked(ip, kind):
+def _read_pytapo_locked(ip, kind, strict=False):
     nv = "Smart Mode" if kind in ("tapo-ptz", "tapo-color") else "Auto"
     spot = "off"
     alarm = None
@@ -72,6 +76,7 @@ def _read_pytapo_locked(ip, kind):
     try:
         t = get_pytapo(ip)
     except Exception:
+        if strict: raise
         return nv, spot, alarm, track
 
     try:
@@ -92,13 +97,13 @@ def _read_pytapo_locked(ip, kind):
             ws = t.getWhitelampStatus()
             spot = "on" if str(ws.get("status", 0)) == "1" else "off"
         except Exception:
-            pass
+            if strict: raise
         try:
             tt = t.getAutoTrackTarget()
             tinfo = tt.get("target_track", {}).get("target_track_info", tt) if isinstance(tt, dict) else {}
             track = "on" if str(tinfo.get("enabled", "off")).lower() == "on" else "off"
         except Exception:
-            pass
+            if strict: raise
 
     try:
         ac = t.getAlertConfig()
