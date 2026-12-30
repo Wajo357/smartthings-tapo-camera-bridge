@@ -296,13 +296,8 @@ def _run_pytapo_locked(ip, action, val):
 
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
-        on = bool(val)
-        st = t.getWhitelampStatus()
-        cur = str(st.get("status", 0)) == "1"
-        print(f"[Spotlight Debug] before={st}, desired_on={on}")
-        if cur != on:
-            res = t.reverseWhitelampStatus()
-            print(f"[Spotlight Debug] toggled -> {res}")
+        res = t.reverseWhitelampStatus()
+        print(f"[Spotlight] toggled -> {res}")
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "autoTrack":
@@ -391,6 +386,7 @@ async def handle_command(request):
             async def _bg_spot(ip_addr, desired):
                 try:
                     await asyncio.to_thread(run_pytapo_cmd, ip_addr, "spotlight", desired)
+                    entry["last_cmd_ts"] = time.time()
                 except Exception as ex:
                     print(f"[Spotlight Error] {ip_addr}: {ex}")
             asyncio.create_task(_bg_spot(entry["ip"], on))
@@ -446,7 +442,7 @@ EXT_SEM = asyncio.Semaphore(2)
 async def _sync_one_ext(entry):
     if USER_CMD_COUNT > 0 or entry["kind"] == "tapo-battery":
         return
-    if time.time() - entry.get("last_cmd_ts", 0.0) < 10.0:
+    if time.time() - entry.get("last_cmd_ts", 0.0) < 20.0:
         return
     async with EXT_SEM:
         if USER_CMD_COUNT > 0:
