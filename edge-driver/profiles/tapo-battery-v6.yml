@@ -1,11 +1,11 @@
-name: tapo-color-v5
+name: tapo-battery-v6
 components:
   - id: main
     label: Tapo Camera
     capabilities:
       - id: switch
         version: 1
-      - id: yellowdrum27443.colorNightVisionMode
+      - id: yellowdrum27443.nightVisionMode
         version: 1
       - id: motionSensor
         version: 1
@@ -15,7 +15,13 @@ components:
         version: 1
       - id: yellowdrum27443.vehicleDetection
         version: 1
-      - id: yellowdrum27443.soundAndLineDetection
+      - id: yellowdrum27443.lineCrossingDetection
+        version: 1
+      - id: yellowdrum27443.cameraTamperingDetection
+        version: 1
+      - id: yellowdrum27443.soundDetection
+        version: 1
+      - id: battery
         version: 1
       - id: refresh
         version: 1

@@ -9,7 +9,9 @@ local json = require "st.json"
 local CAP_PERSON = capabilities["yellowdrum27443.personDetection"]
 local CAP_PET = capabilities["yellowdrum27443.petDetection"]
 local CAP_VEHICLE = capabilities["yellowdrum27443.vehicleDetection"]
-local CAP_SOUND = capabilities["yellowdrum27443.soundAndLineDetection"]
+local CAP_LC = capabilities["yellowdrum27443.lineCrossingDetection"]
+local CAP_TAMPER = capabilities["yellowdrum27443.cameraTamperingDetection"]
+local CAP_SOUND = capabilities["yellowdrum27443.soundDetection"]
 local CAP_NV = capabilities["yellowdrum27443.nightVisionMode"]
 local CAP_COLOR_NV = capabilities["yellowdrum27443.colorNightVisionMode"]
 local CAP_PTZ = capabilities["yellowdrum27443.ptzPreset"]
@@ -20,10 +22,10 @@ local cached_ip = nil
 local fail_count = 0
 
 local PROFILE_MAP = {
-  ["tapo-basic"] = "tapo-basic-v5",
-  ["tapo-color"] = "tapo-color-v5",
-  ["tapo-battery"] = "tapo-battery-v5",
-  ["tapo-ptz"] = "tapo-ptz-v5"
+  ["tapo-basic"] = "tapo-basic-v6",
+  ["tapo-color"] = "tapo-color-v6",
+  ["tapo-battery"] = "tapo-battery-v6",
+  ["tapo-ptz"] = "tapo-ptz-v6"
 }
 
 local function discover_bridge(driver)
@@ -86,6 +88,7 @@ local function apply_state(device, item)
     tostring(item.power),
     tostring(item.spotlight),
     tostring(item.autoAlarm),
+    tostring(item.autoTrack),
     tostring(item.led),
     tostring(item.petEnabled),
     tostring(item.nightVision),
@@ -94,7 +97,9 @@ local function apply_state(device, item)
     tostring(item.person),
     tostring(item.pet),
     tostring(item.vehicle),
-    tostring(item.soundLine),
+    tostring(item.lineCrossing),
+    tostring(item.tamper),
+    tostring(item.sound),
     tostring(item.battery)
   }, "|")
 
@@ -123,14 +128,16 @@ local function apply_state(device, item)
   device:emit_event(CAP_PERSON.person(item.person == "detected" and "Detected" or "Clear"))
   device:emit_event(CAP_PET.pet(item.pet == "detected" and "Detected" or "Clear"))
   device:emit_event(CAP_VEHICLE.vehicle(item.vehicle == "detected" and "Detected" or "Clear"))
-  device:emit_event(CAP_SOUND.alert(item.soundLine or "Clear"))
+  device:emit_event(CAP_LC.lineCrossing(item.lineCrossing == "detected" and "Detected" or "Clear"))
+  device:emit_event(CAP_TAMPER.tamper(item.tamper == "detected" and "Detected" or "Clear"))
+  device:emit_event(CAP_SOUND.sound(item.sound or "Clear"))
 
   if type(item.battery) == "number" and device:supports_capability_by_id("battery") then
     device:emit_event(capabilities.battery.battery(item.battery))
   end
 
   if device.profile and device.profile.components then
-    for _, comp_id in ipairs({ "spotlight", "autoAlarm", "led", "petEnabled" }) do
+    for _, comp_id in ipairs({ "spotlight", "autoTrack", "autoAlarm", "led", "petEnabled" }) do
       if device.profile.components[comp_id] then
         device:emit_component_event(device.profile.components[comp_id],
           item[comp_id] == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
@@ -188,7 +195,7 @@ local function discovery_handler(driver, _opts, should_continue)
   for _, item in ipairs(res.devices) do
     if should_continue and not should_continue() then break end
     local dni = "tapo-" .. item.id
-    local prof = PROFILE_MAP[item.kind] or "tapo-basic-v5"
+    local prof = PROFILE_MAP[item.kind] or "tapo-basic-v6"
     if not existing[dni] then
       driver:try_create_device({
         type = "LAN",

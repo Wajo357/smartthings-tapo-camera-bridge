@@ -1,4 +1,4 @@
-name: tapo-ptz-v5
+name: tapo-color-v6
 components:
   - id: main
     label: Tapo Camera
@@ -6,8 +6,6 @@ components:
       - id: switch
         version: 1
       - id: yellowdrum27443.colorNightVisionMode
-        version: 1
-      - id: yellowdrum27443.ptzPreset
         version: 1
       - id: motionSensor
         version: 1
@@ -17,17 +15,16 @@ components:
         version: 1
       - id: yellowdrum27443.vehicleDetection
         version: 1
-      - id: yellowdrum27443.soundAndLineDetection
+      - id: yellowdrum27443.lineCrossingDetection
+        version: 1
+      - id: yellowdrum27443.cameraTamperingDetection
+        version: 1
+      - id: yellowdrum27443.soundDetection
         version: 1
       - id: refresh
         version: 1
     categories:
       - name: Camera
-  - id: spotlight
-    label: Spotlight
-    capabilities:
-      - id: switch
-        version: 1
   - id: autoAlarm
     label: Motion Alarm Armed
     capabilities:

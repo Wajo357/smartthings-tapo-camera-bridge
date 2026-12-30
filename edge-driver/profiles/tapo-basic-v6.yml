@@ -1,4 +1,4 @@
-name: tapo-battery-v5
+name: tapo-basic-v6
 components:
   - id: main
     label: Tapo Camera
@@ -11,13 +11,11 @@ components:
         version: 1
       - id: yellowdrum27443.personDetection
         version: 1
-      - id: yellowdrum27443.petDetection
+      - id: yellowdrum27443.lineCrossingDetection
         version: 1
-      - id: yellowdrum27443.vehicleDetection
+      - id: yellowdrum27443.cameraTamperingDetection
         version: 1
-      - id: yellowdrum27443.soundAndLineDetection
-        version: 1
-      - id: battery
+      - id: yellowdrum27443.soundDetection
         version: 1
       - id: refresh
         version: 1
@@ -30,11 +28,6 @@ components:
         version: 1
   - id: led
     label: Status LED
-    capabilities:
-      - id: switch
-        version: 1
-  - id: petEnabled
-    label: Pet Detection Armed
     capabilities:
       - id: switch
         version: 1
