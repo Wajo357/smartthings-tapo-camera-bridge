@@ -67,8 +67,14 @@ def read_pytapo_status(ip, kind):
 def _read_pytapo_locked(ip, kind):
     nv = "Smart Mode" if kind in ("tapo-ptz", "tapo-color") else "Auto"
     spot = "off"
+    alarm = None
+    track = None
     try:
         t = get_pytapo(ip)
+    except Exception:
+        return nv, spot, alarm, track
+
+    try:
         if kind in ("tapo-ptz", "tapo-color"):
             cfg = t.getNightVisionModeConfig()
             raw = cfg.get("image", {}).get("switch", {}).get("night_vision_mode", "md_night_vision")
@@ -78,23 +84,29 @@ def _read_pytapo_locked(ip, kind):
             raw = t.getDayNightMode()
             rev = {"auto": "Auto", "off": "Day", "on": "Night"}
             nv = rev.get(raw, "Auto")
-        if kind == "tapo-ptz":
+    except Exception:
+        pass
+
+    if kind == "tapo-ptz":
+        try:
             ws = t.getWhitelampStatus()
             spot = "on" if str(ws.get("status", 0)) == "1" else "off"
-            try:
-                tt = t.getAutoTrackTarget()
-                tinfo = tt.get("target_track", {}).get("target_track_info", tt) if isinstance(tt, dict) else {}
-                track = "on" if str(tinfo.get("enabled", "off")).lower() == "on" else "off"
-            except Exception:
-                track = None
-        else:
-            track = None
+        except Exception:
+            pass
+        try:
+            tt = t.getAutoTrackTarget()
+            tinfo = tt.get("target_track", {}).get("target_track_info", tt) if isinstance(tt, dict) else {}
+            track = "on" if str(tinfo.get("enabled", "off")).lower() == "on" else "off"
+        except Exception:
+            pass
+
+    try:
         ac = t.getAlertConfig()
         info = ac.get("msg_alarm", {}).get("chn1_msg_alarm_info") or ac.get("msg_alarm", {})
         alarm = "on" if str(info.get("enabled", "off")).lower() == "on" else "off"
     except Exception:
-        alarm = None
-        track = None
+        pass
+
     return nv, spot, alarm, track
 
 def read_initial_nv(ip, kind):
