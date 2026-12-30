@@ -306,7 +306,12 @@ def _exec_pytapo(t, action, val):
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "autoTrack":
-        t.setAutoTrackTarget(bool(val))
+        on = bool(val)
+        t.setAutoTrackTarget(on)
+        try:
+            t.setSmartTrackConfig("person", on)
+        except Exception:
+            pass
     elif action == "nightVision":
         label = str(val).strip()
         nv_map = {
@@ -395,8 +400,17 @@ async def handle_command(request):
             entry["autoAlarm"] = "on" if on else "off"
             print(f"[Cmd] {entry['name']} Motion Alarm Armed -> {entry['autoAlarm']}")
         elif target == "autoTrack":
-            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoTrack", on)
             entry["autoTrack"] = "on" if on else "off"
+            async def _bg_track(ip_addr, name_str, desired):
+                for attempt in range(2):
+                    try:
+                        await asyncio.to_thread(run_pytapo_cmd, ip_addr, "autoTrack", desired)
+                        return
+                    except Exception as ex:
+                        if attempt == 1:
+                            print(f"[AutoTrack Error] {name_str}: {ex}")
+                        await asyncio.sleep(1.0)
+            asyncio.create_task(_bg_track(entry["ip"], entry["name"], on))
             print(f"[Cmd] {entry['name']} Auto-Tracking -> {entry['autoTrack']}")
         elif target == "nightVision":
             mode_label = str(data.get("mode") or "Auto")
