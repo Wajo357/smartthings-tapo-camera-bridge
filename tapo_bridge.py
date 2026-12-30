@@ -415,7 +415,7 @@ async def handle_command(request):
         return web.json_response({"ok": False, "error": str(err)}, status=500)
 
 async def ext_sync_loop():
-    await asyncio.sleep(5)
+    await asyncio.sleep(2)
     while True:
         for did, entry in list(CAMERAS.items()):
             while USER_CMD_COUNT > 0:
@@ -436,8 +436,8 @@ async def ext_sync_loop():
                     entry["autoAlarm"] = alarm_val
             except Exception:
                 pass
-            await asyncio.sleep(1.2)
-        await asyncio.sleep(5)
+            await asyncio.sleep(0.3)
+        await asyncio.sleep(2)
 
 async def main():
     threading.Thread(target=udp_beacon, daemon=True).start()
