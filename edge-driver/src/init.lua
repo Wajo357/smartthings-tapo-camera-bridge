@@ -74,8 +74,9 @@ end
 
 local function apply_state(device, item)
   local target_prof = PROFILE_MAP[item.kind]
-  if target_prof and device.profile and device.profile.id ~= target_prof then
+  if target_prof and device:get_field("applied_profile") ~= target_prof then
     device:try_update_metadata({ profile = target_prof })
+    device:set_field("applied_profile", target_prof)
   end
 
   local sig = table.concat({
