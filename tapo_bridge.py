@@ -267,7 +267,13 @@ def _run_pytapo_locked(ip, action, val):
 
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
-        t.reverseWhitelampStatus()
+        on = bool(val)
+        st = t.getWhitelampStatus()
+        cur = str(st.get("status", 0)) == "1"
+        print(f"[Spotlight Debug] before={st}, desired_on={on}")
+        if cur != on:
+            res = t.reverseWhitelampStatus()
+            print(f"[Spotlight Debug] toggled -> {res}")
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "nightVision":
@@ -345,7 +351,12 @@ async def handle_command(request):
             print(f"[Cmd] {entry['name']} Privacy/Power -> {entry['power']}")
         elif target == "spotlight":
             entry["spotlight"] = "on" if on else "off"
-            asyncio.create_task(asyncio.to_thread(run_pytapo_cmd, entry["ip"], "spotlight", on))
+            async def _bg_spot(ip_addr, desired):
+                try:
+                    await asyncio.to_thread(run_pytapo_cmd, ip_addr, "spotlight", desired)
+                except Exception as ex:
+                    print(f"[Spotlight Error] {ip_addr}: {ex}")
+            asyncio.create_task(_bg_spot(entry["ip"], on))
             print(f"[Cmd] {entry['name']} Spotlight -> {entry['spotlight']}")
         elif target == "autoAlarm":
             await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoAlarm", on)
