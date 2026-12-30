@@ -132,6 +132,8 @@ def parse_alert_category(raw_type):
         return "Meow"
     if "glass" in t:
         return "Glass Break"
+    if "tamper" in t or "block" in t or "shelter" in t:
+        return "tamper"
     return "motion"
 
 async def discover_cameras():
@@ -150,6 +152,7 @@ async def discover_cameras():
             feats = {k: v.value for k, v in dev.features.items()}
             bat = int(feats["battery_level"]) if "battery_level" in feats and feats["battery_level"] is not None else None
             if did not in CAMERAS:
+                nv0, spot0, alarm0, track0 = await asyncio.to_thread(read_pytapo_status, ip, kind)
                 CAMERAS[did] = {
                     "dev": dev,
                     "ip": ip,
@@ -159,17 +162,20 @@ async def discover_cameras():
                     "kind": kind,
                     "online": True,
                     "power": "on" if feats.get("state", True) else "off",
-                    "spotlight": "off",
-                    "autoAlarm": "off",
+                    "spotlight": spot0 or "off",
+                    "autoAlarm": alarm0 or "off",
+                    "autoTrack": track0 or "off",
                     "led": "on" if feats.get("led", True) else "off",
                     "petEnabled": "on" if feats.get("pet_detection", True) else "off",
-                    "nightVision": await asyncio.to_thread(read_initial_nv, ip, kind),
+                    "nightVision": nv0,
                     "ptzPreset": "Preset 1",
                     "motion": "inactive",
                     "person": "clear",
                     "pet": "clear",
                     "vehicle": "clear",
-                    "soundLine": "Clear",
+                    "lineCrossing": "clear",
+                    "tamper": "clear",
+                    "sound": "Clear",
                     "battery": bat,
                     "last_ts": str(feats.get("last_alert_timestamp") or ""),
                     "last_seen": time.time(),
@@ -198,7 +204,9 @@ async def _poll_one_camera(entry, now):
             entry["person"] = "clear"
             entry["pet"] = "clear"
             entry["vehicle"] = "clear"
-            entry["soundLine"] = "Clear"
+            entry["lineCrossing"] = "clear"
+            entry["tamper"] = "clear"
+            entry["sound"] = "Clear"
         if now - entry.get("last_bat_poll", 0.0) < 60.0:
             return
         entry["last_bat_poll"] = now
@@ -228,7 +236,9 @@ async def _poll_one_camera(entry, now):
                 entry["person"] = "detected" if cat == "person" else "clear"
                 entry["pet"] = "detected" if cat == "pet" else "clear"
                 entry["vehicle"] = "detected" if cat == "vehicle" else "clear"
-                entry["soundLine"] = cat if cat in ("Line Crossing", "Baby Cry", "Bark", "Meow", "Glass Break") else "Clear"
+                entry["lineCrossing"] = "detected" if cat == "Line Crossing" else "clear"
+                entry["tamper"] = "detected" if cat == "tamper" else "clear"
+                entry["sound"] = cat if cat in ("Baby Cry", "Bark", "Meow", "Glass Break") else "Clear"
                 entry["active_until"] = now + ALERT_HOLD_SECONDS
                 print(f"[Alert] {entry['name']}: type={atype} -> cat={cat} ({ts})")
             elif entry["active_until"] > 0 and now >= entry["active_until"]:
@@ -237,7 +247,9 @@ async def _poll_one_camera(entry, now):
                 entry["person"] = "clear"
                 entry["pet"] = "clear"
                 entry["vehicle"] = "clear"
-                entry["soundLine"] = "Clear"
+                entry["lineCrossing"] = "clear"
+            entry["tamper"] = "clear"
+            entry["sound"] = "Clear"
         except Exception as e:
             if entry["kind"] == "tapo-battery" and (now - entry.get("last_seen", now)) < 86400:
                 entry["online"] = True
@@ -296,8 +308,11 @@ def _run_pytapo_locked(ip, action, val):
 
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
-        res = t.reverseWhitelampStatus()
-        print(f"[Spotlight] toggled -> {res}")
+        on = bool(val)
+        st = t.getWhitelampStatus()
+        cur = str(st.get("status", 0)) == "1"
+        if cur != on:
+            t.reverseWhitelampStatus()
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "autoTrack":
@@ -357,7 +372,9 @@ async def handle_devices(request):
             "person": e["person"],
             "pet": e["pet"],
             "vehicle": e["vehicle"],
-            "soundLine": e["soundLine"],
+            "lineCrossing": e["lineCrossing"],
+            "tamper": e["tamper"],
+            "sound": e["sound"],
             "battery": e["battery"],
         })
     return web.json_response({"devices": items})
@@ -381,37 +398,34 @@ async def handle_command(request):
             await entry["dev"].set_state(on)
             entry["power"] = "on" if on else "off"
             print(f"[Cmd] {entry['name']} Privacy/Power -> {entry['power']}")
-        elif target == "spotlight":
-            entry["spotlight"] = "on" if on else "off"
-            async def _bg_spot(ip_addr, desired):
-                try:
-                    await asyncio.to_thread(run_pytapo_cmd, ip_addr, "spotlight", desired)
-                    entry["last_cmd_ts"] = time.time()
-                except Exception as ex:
-                    print(f"[Spotlight Error] {ip_addr}: {ex}")
-            asyncio.create_task(_bg_spot(entry["ip"], on))
-            print(f"[Cmd] {entry['name']} Spotlight -> {entry['spotlight']}")
-        elif target == "autoAlarm":
-            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "autoAlarm", on)
-            entry["autoAlarm"] = "on" if on else "off"
-            print(f"[Cmd] {entry['name']} Motion Alarm Armed -> {entry['autoAlarm']}")
-        elif target == "autoTrack":
-            entry["autoTrack"] = "on" if on else "off"
-            async def _bg_track(ip_addr, name_str, desired):
+        elif target in ("spotlight", "autoAlarm", "autoTrack"):
+            entry[target] = "on" if on else "off"
+            async def _bg_bool(ent, act, desired):
                 for attempt in range(2):
                     try:
-                        await asyncio.to_thread(run_pytapo_cmd, ip_addr, "autoTrack", desired)
+                        await asyncio.to_thread(run_pytapo_cmd, ent["ip"], act, desired)
+                        ent["last_cmd_ts"] = time.time()
                         return
                     except Exception as ex:
                         if attempt == 1:
-                            print(f"[AutoTrack Error] {name_str}: {ex}")
+                            print(f"[Cmd Error] {ent['name']} ({act}): {ex}")
                         await asyncio.sleep(1.0)
-            asyncio.create_task(_bg_track(entry["ip"], entry["name"], on))
-            print(f"[Cmd] {entry['name']} Auto-Tracking -> {entry['autoTrack']}")
+            asyncio.create_task(_bg_bool(entry, target, on))
+            print(f"[Cmd] {entry['name']} {target} -> {entry[target]}")
         elif target == "nightVision":
             mode_label = str(data.get("mode") or "Auto")
-            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "nightVision", mode_label)
             entry["nightVision"] = mode_label
+            async def _bg_nv(ent, mode_val):
+                for attempt in range(2):
+                    try:
+                        await asyncio.to_thread(run_pytapo_cmd, ent["ip"], "nightVision", mode_val)
+                        ent["last_cmd_ts"] = time.time()
+                        return
+                    except Exception as ex:
+                        if attempt == 1:
+                            print(f"[Cmd Error] {ent['name']} (nightVision): {ex}")
+                        await asyncio.sleep(1.0)
+            asyncio.create_task(_bg_nv(entry, mode_label))
             print(f"[Cmd] {entry['name']} Night Vision -> {mode_label}")
             return web.json_response({"ok": True, "id": did, "target": target, "mode": mode_label})
         elif target == "led":
@@ -428,8 +442,18 @@ async def handle_command(request):
             print(f"[Cmd] {entry['name']} Pet Detection Armed -> {entry['petEnabled']}")
         elif target == "ptzPreset":
             preset_label = str(data.get("preset") or "Preset 1")
-            await asyncio.to_thread(run_pytapo_cmd, entry["ip"], "ptzPreset", preset_label)
             entry["ptzPreset"] = preset_label
+            async def _bg_ptz(ent, p_val):
+                for attempt in range(2):
+                    try:
+                        await asyncio.to_thread(run_pytapo_cmd, ent["ip"], "ptzPreset", p_val)
+                        ent["last_cmd_ts"] = time.time()
+                        return
+                    except Exception as ex:
+                        if attempt == 1:
+                            print(f"[Cmd Error] {ent['name']} (ptzPreset): {ex}")
+                        await asyncio.sleep(1.0)
+            asyncio.create_task(_bg_ptz(entry, preset_label))
             print(f"[Cmd] {entry['name']} PTZ Preset -> {preset_label}")
             return web.json_response({"ok": True, "id": did, "target": target, "preset": preset_label})
         return web.json_response({"ok": True, "id": did, "target": target, "state": "on" if on else "off"})
