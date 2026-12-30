@@ -199,21 +199,31 @@ def run_pytapo_cmd(ip, action, val):
 def _exec_pytapo(t, action, val):
     if action == "spotlight":
         on = bool(val)
-        for fn in (
-            lambda: t.manualFloodlightOp(on),
-            lambda: t.setForceWhitelampState(on),
-            lambda: t.setForceWhitelampState(on, chn_id=[1]),
-        ):
-            try:
-                fn()
-                break
-            except Exception:
-                pass
+        t.setForceWhitelampState(on)
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
     elif action == "nightVision":
-        mode_map = {"auto": "auto", "day": "off", "night": "on"}
-        t.setDayNightMode(mode_map.get(str(val).lower(), "auto"))
+        label = str(val).strip()
+        nv_map = {
+            "Smart Mode": "md_night_vision",
+            "Full-Color Mode": "wtl_night_vision",
+            "Infrared Mode": "inf_night_vision",
+        }
+        if label in nv_map:
+            try:
+                t.setNightVisionModeConfig(nv_map[label])
+                return
+            except Exception:
+                pass
+        dn_map = {
+            "Auto": "auto",
+            "Smart Mode": "auto",
+            "Day": "off",
+            "Full-Color Mode": "off",
+            "Night": "on",
+            "Infrared Mode": "on",
+        }
+        t.setDayNightMode(dn_map.get(label, "auto"))
     elif action == "ptzPreset":
         pid = str(val).replace("Preset", "").strip() or "1"
         t.setPreset(pid)
