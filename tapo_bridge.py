@@ -99,9 +99,22 @@ def _read_pytapo_locked(ip, kind, strict=False):
         except Exception:
             if strict: raise
         try:
-            tt = t.getAutoTrackTarget()
-            tinfo = tt.get("target_track", {}).get("target_track_info", tt) if isinstance(tt, dict) else {}
-            track = "on" if str(tinfo.get("enabled", "off")).lower() == "on" else "off"
+            track_on = False
+            try:
+                tt = t.getAutoTrackTarget()
+                tinfo = tt.get("target_track", {}).get("target_track_info", tt) if isinstance(tt, dict) else {}
+                if str(tinfo.get("enabled", "off")).lower() == "on":
+                    track_on = True
+            except Exception:
+                pass
+            try:
+                st = t.getSmartTrackConfig()
+                sinfo = st.get("smart_track", {}).get("smart_track_info", {}) if isinstance(st, dict) else {}
+                if any(str(v).lower() == "on" for v in sinfo.values()):
+                    track_on = True
+            except Exception:
+                pass
+            track = "on" if track_on else "off"
         except Exception:
             if strict: raise
 
@@ -488,8 +501,9 @@ async def _sync_one_ext(entry):
                     entry["autoTrack"] = track_val
             if alarm_val is not None:
                 entry["autoAlarm"] = alarm_val
-        except Exception:
-            pass
+        except Exception as e:
+            if entry['kind'] == 'tapo-ptz':
+                print(f'[ExtSync Error] {entry["name"]}: {e}')
         await asyncio.sleep(0.5)
 
 async def ext_sync_loop():
