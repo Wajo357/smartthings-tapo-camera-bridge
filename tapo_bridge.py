@@ -132,7 +132,7 @@ def _read_pytapo_locked(ip, kind, strict=False):
     except Exception:
         pass
 
-    return nv, spot, alarm, track
+    return nv, spot, alarm, track, patrol
 
 def read_initial_nv(ip, kind):
     return read_pytapo_status(ip, kind)[0]
