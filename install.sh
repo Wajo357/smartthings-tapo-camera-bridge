@@ -14,6 +14,13 @@ fi
 ./venv/bin/pip install --upgrade pip "setuptools<70" wheel
 ./venv/bin/pip install -r requirements.txt
 
+# Fallback for older OS releases (e.g., Debian Buster / OpenSSL 1.1)
+if ! ./venv/bin/python3 -c "import pytapo" >/dev/null 2>&1; then
+  echo "Building cffi and cryptography 3.3.2 for OpenSSL 1.1 compatibility..."
+  ./venv/bin/pip install --force-reinstall --no-binary cffi cffi
+  ./venv/bin/pip install --no-build-isolation --no-binary cryptography "cryptography==3.3.2"
+fi
+
 if [ ! -f "tapo_secrets.json" ]; then
   read -rp "Enter your TP-Link / Tapo Cloud email: " TP_USER
   read -rsp "Enter your TP-Link / Tapo Cloud password: " TP_PASS
