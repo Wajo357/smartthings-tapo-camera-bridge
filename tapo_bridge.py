@@ -56,7 +56,24 @@ def classify_kind(model):
         return "tapo-ptz"
     if "C425" in m or "C420" in m or "C400" in m:
         return "tapo-battery"
+    if any(k in m for k in ("C120", "C310", "C320", "C325")):
+        return "tapo-color"
     return "tapo-basic"
+
+def read_initial_nv(ip, kind):
+    try:
+        t = get_pytapo(ip)
+        if kind in ("tapo-ptz", "tapo-color"):
+            cfg = t.getNightVisionModeConfig()
+            raw = cfg.get("image", {}).get("switch", {}).get("night_vision_mode", "md_night_vision")
+            rev = {"md_night_vision": "Smart Mode", "wtl_night_vision": "Full-Color Mode", "inf_night_vision": "Infrared Mode"}
+            return rev.get(raw, "Smart Mode")
+        else:
+            raw = t.getDayNightMode()
+            rev = {"auto": "Auto", "off": "Day", "on": "Night"}
+            return rev.get(raw, "Auto")
+    except Exception:
+        return "Smart Mode" if kind in ("tapo-ptz", "tapo-color") else "Auto"
 
 def parse_alert_category(raw_type):
     t = str(raw_type or "").lower().strip()
@@ -107,7 +124,7 @@ async def discover_cameras():
                     "autoAlarm": "off",
                     "led": "on" if feats.get("led", True) else "off",
                     "petEnabled": "on" if feats.get("pet_detection", True) else "off",
-                    "nightVision": "Auto",
+                    "nightVision": await asyncio.to_thread(read_initial_nv, ip, kind),
                     "ptzPreset": "Preset 1",
                     "motion": "inactive",
                     "person": "clear",

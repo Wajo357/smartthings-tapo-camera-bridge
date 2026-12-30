@@ -1,11 +1,11 @@
-name: tapo-ptz-v4
+name: tapo-ptz-v5
 components:
   - id: main
     label: Tapo Camera
     capabilities:
       - id: switch
         version: 1
-      - id: yellowdrum27443.nightVisionMode
+      - id: yellowdrum27443.colorNightVisionMode
         version: 1
       - id: yellowdrum27443.ptzPreset
         version: 1

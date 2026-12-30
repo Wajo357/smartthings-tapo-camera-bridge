@@ -1,4 +1,4 @@
-name: tapo-battery-v4
+name: tapo-basic-v5
 components:
   - id: main
     label: Tapo Camera
@@ -16,8 +16,6 @@ components:
       - id: yellowdrum27443.vehicleDetection
         version: 1
       - id: yellowdrum27443.soundAndLineDetection
-        version: 1
-      - id: battery
         version: 1
       - id: refresh
         version: 1

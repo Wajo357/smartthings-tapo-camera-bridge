@@ -11,6 +11,7 @@ local CAP_PET = capabilities["yellowdrum27443.petDetection"]
 local CAP_VEHICLE = capabilities["yellowdrum27443.vehicleDetection"]
 local CAP_SOUND = capabilities["yellowdrum27443.soundAndLineDetection"]
 local CAP_NV = capabilities["yellowdrum27443.nightVisionMode"]
+local CAP_COLOR_NV = capabilities["yellowdrum27443.colorNightVisionMode"]
 local CAP_PTZ = capabilities["yellowdrum27443.ptzPreset"]
 
 local HTTP_PORT = 5062
@@ -18,10 +19,10 @@ local UDP_PORT = 5063
 local cached_ip = nil
 
 local PROFILE_MAP = {
-  ["tapo-basic"] = "tapo-basic-v4",
-  ["tapo-spotlight"] = "tapo-spotlight-v4",
-  ["tapo-battery"] = "tapo-battery-v4",
-  ["tapo-ptz"] = "tapo-ptz-v4"
+  ["tapo-basic"] = "tapo-basic-v5",
+  ["tapo-color"] = "tapo-color-v5",
+  ["tapo-battery"] = "tapo-battery-v5",
+  ["tapo-ptz"] = "tapo-ptz-v5"
 }
 
 local function discover_bridge(driver)
@@ -109,7 +110,11 @@ local function apply_state(device, item)
   end
 
   device:emit_event(item.power == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
-  device:emit_event(CAP_NV.mode(item.nightVision or "Auto"))
+  if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode") then
+    device:emit_event(CAP_COLOR_NV.mode(item.nightVision or "Smart Mode"))
+  else
+    device:emit_event(CAP_NV.mode(item.nightVision or "Auto"))
+  end
   if device:supports_capability_by_id("yellowdrum27443.ptzPreset") then
     device:emit_event(CAP_PTZ.preset(item.ptzPreset or "Preset 1"))
   end
@@ -167,7 +172,7 @@ local function discovery_handler(driver, _opts, should_continue)
   for _, item in ipairs(res.devices) do
     if should_continue and not should_continue() then break end
     local dni = "tapo-" .. item.id
-    local prof = PROFILE_MAP[item.kind] or "tapo-basic-v4"
+    local prof = PROFILE_MAP[item.kind] or "tapo-basic-v5"
     if not existing[dni] then
       driver:try_create_device({
         type = "LAN",
@@ -213,7 +218,11 @@ local function command_night_vision(driver, device, command)
     mode = mode
   })
   if res and res.ok then
-    device:emit_event(CAP_NV.mode(mode))
+    if device:supports_capability_by_id("yellowdrum27443.colorNightVisionMode") then
+      device:emit_event(CAP_COLOR_NV.mode(mode))
+    else
+      device:emit_event(CAP_NV.mode(mode))
+    end
   end
 end
 
@@ -257,6 +266,9 @@ local tapo_driver = Driver("tapo-camera-bridge", {
     },
     [CAP_NV.ID] = {
       [CAP_NV.commands.setMode.NAME] = command_night_vision
+    },
+    [CAP_COLOR_NV.ID] = {
+      [CAP_COLOR_NV.commands.setMode.NAME] = command_night_vision
     },
     [CAP_PTZ.ID] = {
       [CAP_PTZ.commands.setPreset.NAME] = command_ptz_preset
