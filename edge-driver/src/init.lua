@@ -10,15 +10,18 @@ local CAP_PERSON = capabilities["yellowdrum27443.personDetection"]
 local CAP_PET = capabilities["yellowdrum27443.petDetection"]
 local CAP_VEHICLE = capabilities["yellowdrum27443.vehicleDetection"]
 local CAP_SOUND = capabilities["yellowdrum27443.soundAndLineDetection"]
+local CAP_NV = capabilities["yellowdrum27443.nightVisionMode"]
+local CAP_PTZ = capabilities["yellowdrum27443.ptzPreset"]
 
 local HTTP_PORT = 5062
 local UDP_PORT = 5063
 local cached_ip = nil
 
 local PROFILE_MAP = {
-  ["tapo-basic-v2"] = "tapo-basic-v2",
-  ["tapo-spotlight-v2"] = "tapo-spotlight-v2",
-  ["tapo-battery-v2"] = "tapo-battery-v2"
+  ["tapo-basic"] = "tapo-basic-v4",
+  ["tapo-spotlight"] = "tapo-spotlight-v4",
+  ["tapo-battery"] = "tapo-battery-v4",
+  ["tapo-ptz"] = "tapo-ptz-v4"
 }
 
 local function discover_bridge(driver)
@@ -79,7 +82,11 @@ local function apply_state(device, item)
     tostring(item.online),
     tostring(item.power),
     tostring(item.spotlight),
-    tostring(item.siren),
+    tostring(item.autoAlarm),
+    tostring(item.led),
+    tostring(item.petEnabled),
+    tostring(item.nightVision),
+    tostring(item.ptzPreset),
     tostring(item.motion),
     tostring(item.person),
     tostring(item.pet),
@@ -101,6 +108,10 @@ local function apply_state(device, item)
   end
 
   device:emit_event(item.power == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+  device:emit_event(CAP_NV.mode(item.nightVision or "Auto"))
+  if device:supports_capability_by_id("yellowdrum27443.ptzPreset") then
+    device:emit_event(CAP_PTZ.preset(item.ptzPreset or "Preset 1"))
+  end
   device:emit_event(capabilities.motionSensor.motion(item.motion == "active" and "active" or "inactive"))
   device:emit_event(CAP_PERSON.person(item.person == "detected" and "Detected" or "Clear"))
   device:emit_event(CAP_PET.pet(item.pet == "detected" and "Detected" or "Clear"))
@@ -112,13 +123,11 @@ local function apply_state(device, item)
   end
 
   if device.profile and device.profile.components then
-    if device.profile.components.spotlight then
-      device:emit_component_event(device.profile.components.spotlight,
-        item.spotlight == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
-    end
-    if device.profile.components.siren then
-      device:emit_component_event(device.profile.components.siren,
-        item.siren == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+    for _, comp_id in ipairs({ "spotlight", "autoAlarm", "led", "petEnabled" }) do
+      if device.profile.components[comp_id] then
+        device:emit_component_event(device.profile.components[comp_id],
+          item[comp_id] == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+      end
     end
   end
 end
@@ -157,7 +166,7 @@ local function discovery_handler(driver, _opts, should_continue)
   for _, item in ipairs(res.devices) do
     if should_continue and not should_continue() then break end
     local dni = "tapo-" .. item.id
-    local prof = PROFILE_MAP[item.kind] or "tapo-basic-v2"
+    local prof = PROFILE_MAP[item.kind] or "tapo-basic-v4"
     if not existing[dni] then
       driver:try_create_device({
         type = "LAN",
@@ -192,36 +201,7 @@ local function command_switch(driver, device, command)
   end
 end
 
-local function device_init(driver, device)
-  device:set_field("last_sig", nil)
-  cosock.spawn(function() sync_all(driver) end)
-end
-
-local tapo_driver = Driver("tapo-camera-bridge", {
-  discovery = discovery_handler,
-  lifecycle_handlers = {
-    init = device_init,
-    added = device_init
-  },
-  capability_handlers = {
-    [capabilities.switch.ID] = {
-      [capabilities.switch.commands.on.NAME] = command_switch,
-      [capabilities.switch.commands.off.NAME] = command_switch
-    },
-    [capabilities.refresh.ID] = {
-      [capabilities.refresh.commands.refresh.NAME] = function(driver)
-        for _, d in ipairs(driver:get_devices()) do d:set_field("last_sig", nil) end
-        sync_all(driver)
-      end
-    }
-  }
-})
-
-tapo_driver:call_on_schedule(3, function()
-  sync_all(tapo_driver)
-end, "tapo-poll")
-
-tapo_driver:run()
+local function command_night_vision(driver, device, command)
   local mode = (command.args and (command.args.mode or command.args[1])) or "Auto"
   local ip = discover_bridge(driver)
   if not ip then return end
@@ -236,39 +216,6 @@ tapo_driver:run()
   end
 end
 
-local function device_init(driver, device)
-  device:set_field("last_sig", nil)
-  cosock.spawn(function() sync_all(driver) end)
-end
-
-local tapo_driver = Driver("tapo-camera-bridge", {
-  discovery = discovery_handler,
-  lifecycle_handlers = {
-    init = device_init,
-    added = device_init
-  },
-  capability_handlers = {
-    [capabilities.switch.ID] = {
-      [capabilities.switch.commands.on.NAME] = command_switch,
-      [capabilities.switch.commands.off.NAME] = command_switch
-    },
-    [CAP_NV.ID] = {
-      [CAP_NV.commands.setMode.NAME] = command_night_vision
-    },
-    [capabilities.refresh.ID] = {
-      [capabilities.refresh.commands.refresh.NAME] = function(driver)
-        for _, d in ipairs(driver:get_devices()) do d:set_field("last_sig", nil) end
-        sync_all(driver)
-      end
-    }
-  }
-})
-
-tapo_driver:call_on_schedule(3, function()
-  sync_all(tapo_driver)
-end, "tapo-poll")
-
-tapo_driver:run()
 local function command_ptz_preset(driver, device, command)
   local preset = (command.args and (command.args.preset or command.args[1])) or "Preset 1"
   local ip = discover_bridge(driver)
