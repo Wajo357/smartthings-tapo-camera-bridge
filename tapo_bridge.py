@@ -169,7 +169,7 @@ async def poll_loop():
     last_disc = 0.0
     while True:
         now = time.time()
-        if now - last_disc > 120 or not CAMERAS:
+        if now - last_disc > 60 or len(CAMERAS) < 12:
             try:
                 await discover_cameras()
                 last_disc = now
@@ -326,6 +326,9 @@ async def handle_command(request):
     state = str(data.get("state") or "").lower()
     on = (state == "on")
     entry = CAMERAS.get(did)
+    if not entry:
+        await discover_cameras()
+        entry = CAMERAS.get(did)
     if not entry:
         return web.json_response({"ok": False, "error": "Camera not found"}, status=404)
 
