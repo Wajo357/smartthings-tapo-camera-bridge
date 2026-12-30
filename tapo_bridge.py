@@ -184,14 +184,7 @@ async def poll_loop():
                 if "pet_detection" in feats:
                     entry["petEnabled"] = "on" if feats["pet_detection"] else "off"
 
-                if now - entry.get("last_ext_sync", 0.0) >= 15.0:
-                    entry["last_ext_sync"] = now
-                    nv_val, spot_val, alarm_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
-                    entry["nightVision"] = nv_val
-                    if entry["kind"] == "tapo-ptz":
-                        entry["spotlight"] = spot_val
-                    if alarm_val is not None:
-                        entry["autoAlarm"] = alarm_val
+
 
                 ts = str(feats.get("last_alert_timestamp") or "")
                 atype = feats.get("last_alert_type")
@@ -346,9 +339,26 @@ async def handle_command(request):
         print(f"[Cmd Error] {entry['name']} ({target}): {err}")
         return web.json_response({"ok": False, "error": str(err)}, status=500)
 
+async def ext_sync_loop():
+    await asyncio.sleep(5)
+    while True:
+        for did, entry in list(CAMERAS.items()):
+            try:
+                nv_val, spot_val, alarm_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+                entry["nightVision"] = nv_val
+                if entry["kind"] == "tapo-ptz":
+                    entry["spotlight"] = spot_val
+                if alarm_val is not None:
+                    entry["autoAlarm"] = alarm_val
+            except Exception:
+                pass
+            await asyncio.sleep(1.2)
+        await asyncio.sleep(5)
+
 async def main():
     threading.Thread(target=udp_beacon, daemon=True).start()
     asyncio.create_task(poll_loop())
+    asyncio.create_task(ext_sync_loop())
     app = web.Application()
     app.router.add_get("/health", handle_health)
     app.router.add_get("/api/devices", handle_devices)

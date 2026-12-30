@@ -141,7 +141,7 @@ end
 
 local function mark_all_offline(driver)
   fail_count = fail_count + 1
-  if fail_count >= 2 then
+  if fail_count >= 5 then
     for _, dev in ipairs(driver:get_devices()) do
       dev:set_field("last_sig", nil)
       dev:offline()
