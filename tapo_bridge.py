@@ -169,7 +169,7 @@ async def poll_loop():
     last_disc = 0.0
     while True:
         now = time.time()
-        if now - last_disc > 60 or len(CAMERAS) < 12:
+        if now - last_disc > 60 or not CAMERAS:
             try:
                 await discover_cameras()
                 last_disc = now
