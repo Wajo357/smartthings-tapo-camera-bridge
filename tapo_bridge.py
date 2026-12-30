@@ -121,6 +121,8 @@ async def discover_cameras():
             continue
         try:
             await dev.update()
+            for opt_mod in ("BabyCryDetection", "BarkDetection", "MeowDetection", "GlassDetection"):
+                dev.modules.pop(opt_mod, None)
             did = dev.device_id
             model = dev.model or "TapoCam"
             kind = classify_kind(model)
