@@ -442,7 +442,7 @@ EXT_SEM = asyncio.Semaphore(2)
 async def _sync_one_ext(entry):
     if USER_CMD_COUNT > 0 or entry["kind"] == "tapo-battery":
         return
-    if time.time() - entry.get("last_cmd_ts", 0.0) < 20.0:
+    if time.time() - entry.get("last_cmd_ts", 0.0) < 5.0:
         return
     async with EXT_SEM:
         if USER_CMD_COUNT > 0:
@@ -468,7 +468,7 @@ async def ext_sync_loop():
     while True:
         if CAMERAS and USER_CMD_COUNT == 0:
             await asyncio.gather(*(_sync_one_ext(entry) for entry in list(CAMERAS.values())))
-        await asyncio.sleep(30)
+        await asyncio.sleep(10)
 
 async def main():
     threading.Thread(target=udp_beacon, daemon=True).start()
