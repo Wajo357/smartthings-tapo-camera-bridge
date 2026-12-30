@@ -1,4 +1,4 @@
-name: tapo-ptz-v6
+name: tapo-ptz-v7
 components:
   - id: main
     label: Tapo Camera
@@ -34,6 +34,11 @@ components:
         version: 1
   - id: autoTrack
     label: Auto-Tracking
+    capabilities:
+      - id: switch
+        version: 1
+  - id: patrol
+    label: Patrol Mode
     capabilities:
       - id: switch
         version: 1

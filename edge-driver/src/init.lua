@@ -26,7 +26,7 @@ local PROFILE_MAP = {
   ["tapo-basic"] = "tapo-basic-v6",
   ["tapo-color"] = "tapo-color-v6",
   ["tapo-battery"] = "tapo-battery-v6",
-  ["tapo-ptz"] = "tapo-ptz-v6"
+  ["tapo-ptz"] = "tapo-ptz-v7"
 }
 
 local function emit_delta(device, key, val, event_obj, comp_id)
@@ -155,13 +155,13 @@ local function apply_state(device, item)
     emit_delta(device, "battery", item.battery, capabilities.battery.battery(item.battery))
   end
 
-  for _, comp_id in ipairs({ "spotlight", "autoTrack", "autoAlarm", "led", "petEnabled" }) do
+  for _, comp_id in ipairs({ "spotlight", "autoTrack", "patrol", "autoAlarm", "led", "petEnabled" }) do
     local st = (item[comp_id] == "on") and "on" or "off"
     emit_delta(device, comp_id, st, st == "on" and capabilities.switch.switch.on() or capabilities.switch.switch.off(), comp_id)
   end
 end
 
-local EV_KEYS = {"online","power","nv","ptz","motion","person","pet","vehicle","lc","tamper","sound","battery","spotlight","autoTrack","autoAlarm","led","petEnabled"}
+local EV_KEYS = {"online","power","nv","ptz","motion","person","pet","vehicle","lc","tamper","sound","battery","spotlight","autoTrack", "patrol","autoAlarm","led","petEnabled"}
 
 local function clear_ev_fields(device)
   for _, k in ipairs(EV_KEYS) do
@@ -169,7 +169,7 @@ local function clear_ev_fields(device)
   end
 end
 
-local EV_KEYS = {"online","power","nv","ptz","motion","person","pet","vehicle","lc","tamper","sound","battery","spotlight","autoTrack","autoAlarm","led","petEnabled"}
+local EV_KEYS = {"online","power","nv","ptz","motion","person","pet","vehicle","lc","tamper","sound","battery","spotlight","autoTrack", "patrol","autoAlarm","led","petEnabled"}
 
 local function clear_ev_fields(device)
   for _, k in ipairs(EV_KEYS) do

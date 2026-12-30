@@ -25,7 +25,7 @@ Community-built bridge running on a Raspberry Pi or always-on Linux machine (`ta
   - **Status LED (`switch`):** Turn the front status indicator LED on or off (ideal for bedtime or movie night Routines).
   - **Pet Detection Armed (`switch`):** Enable or disable on-camera Pet AI detection dynamically *(supported on `C120`, `C425`, `C520WS`)*.
 - **Model-Specific Hardware Support:**
-  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v6`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 8`), **Spotlight / Floodlight** `switch`, and **Auto-Tracking** `switch`.
+  - **Pan/Tilt Cameras (`C520WS` / `tapo-ptz-v6`):** Adds **PTZ Preset** selector (`Preset 1` – `Preset 8`), **Spotlight / Floodlight** `switch`, **Auto-Tracking** `switch`, and **Patrol Mode** `switch`.
   - **Battery Cameras (`C425` / `tapo-battery-v6`):** Adds live **Battery** percentage (`0–100%`) and sleep-aware polling so battery cameras stay online between wake events without draining battery life.
 - **Zero-Config LAN Discovery & Offline Watchdog:** Auto-discovers Tapo cameras on your subnet and auto-discovers the Pi bridge via UDP broadcast on port `5063`. Marks devices offline if the bridge becomes unreachable and automatically migrates existing devices in-place across driver updates without breaking Routines.
 

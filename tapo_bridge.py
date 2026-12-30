@@ -73,11 +73,12 @@ def _read_pytapo_locked(ip, kind, strict=False):
     spot = "off"
     alarm = None
     track = None
+    patrol = None
     try:
         t = get_pytapo(ip)
     except Exception:
         if strict: raise
-        return nv, spot, alarm, track
+        return nv, spot, alarm, track, patrol, patrol
 
     try:
         if kind in ("tapo-ptz", "tapo-color"):
@@ -115,6 +116,12 @@ def _read_pytapo_locked(ip, kind, strict=False):
             except Exception:
                 pass
             track = "on" if track_on else "off"
+        except Exception:
+            if strict: raise
+        try:
+            cr = t.getCruise()
+            act = cr.get("patrol", {}).get("patrol", {}).get("action", "") if isinstance(cr, dict) else ""
+            patrol = "on" if str(act).lower() in ("patrolling", "on", "running") else "off"
         except Exception:
             if strict: raise
 
@@ -170,7 +177,7 @@ async def discover_cameras():
             feats = {k: v.value for k, v in dev.features.items()}
             bat = int(feats["battery_level"]) if "battery_level" in feats and feats["battery_level"] is not None else None
             if did not in CAMERAS:
-                nv0, spot0, alarm0, track0 = await asyncio.to_thread(read_pytapo_status, ip, kind)
+                nv0, spot0, alarm0, track0, patrol0 = await asyncio.to_thread(read_pytapo_status, ip, kind)
                 CAMERAS[did] = {
                     "dev": dev,
                     "ip": ip,
@@ -183,6 +190,7 @@ async def discover_cameras():
                     "spotlight": spot0 or "off",
                     "autoAlarm": alarm0 or "off",
                     "autoTrack": track0 or "off",
+                    "patrol": patrol0 or "off",
                     "led": "on" if feats.get("led", True) else "off",
                     "petEnabled": "on" if feats.get("pet_detection", True) else "off",
                     "nightVision": nv0,
@@ -333,6 +341,8 @@ def _exec_pytapo(t, action, val):
             t.reverseWhitelampStatus()
     elif action == "autoAlarm":
         t.setAlarm(bool(val))
+    elif action == "patrol":
+        t.setPatrolStatus(bool(val))
     elif action == "autoTrack":
         t.setSmartTrackConfig("person", bool(val))
     elif action == "autoAlarm":
@@ -390,6 +400,7 @@ async def handle_devices(request):
             "spotlight": e["spotlight"],
             "autoAlarm": e["autoAlarm"],
             "autoTrack": e.get("autoTrack", "off"),
+            "patrol": e.get("patrol", "off"),
             "led": e["led"],
             "petEnabled": e["petEnabled"],
             "nightVision": e["nightVision"],
@@ -424,7 +435,7 @@ async def handle_command(request):
             await entry["dev"].set_state(on)
             entry["power"] = "on" if on else "off"
             print(f"[Cmd] {entry['name']} Privacy/Power -> {entry['power']}")
-        elif target in ("spotlight", "autoAlarm", "autoTrack"):
+        elif target in ("spotlight", "autoAlarm", "autoTrack", "patrol"):
             entry[target] = "on" if on else "off"
             async def _bg_bool(ent, act, desired):
                 for attempt in range(2):
@@ -499,7 +510,7 @@ async def _sync_one_ext(entry):
             return
         try:
             t_start = time.time()
-            nv_val, spot_val, alarm_val, track_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+            nv_val, spot_val, alarm_val, track_val, patrol_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
             if entry.get("last_cmd_ts", 0.0) > t_start - 2.0:
                 return
             entry["nightVision"] = nv_val
@@ -507,6 +518,8 @@ async def _sync_one_ext(entry):
                 entry["spotlight"] = spot_val
                 if track_val is not None:
                     entry["autoTrack"] = track_val
+                if patrol_val is not None:
+                    entry["patrol"] = patrol_val
             if alarm_val is not None:
                 entry["autoAlarm"] = alarm_val
         except Exception as e:
