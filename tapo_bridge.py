@@ -180,8 +180,23 @@ async def poll_loop():
 
         await asyncio.sleep(2.5)
 
+PYTAPO_CLIENTS = {}
+
+def get_pytapo(ip):
+    if ip not in PYTAPO_CLIENTS:
+        PYTAPO_CLIENTS[ip] = Tapo(ip, "admin", SECRETS["password"])
+    return PYTAPO_CLIENTS[ip]
+
 def run_pytapo_cmd(ip, action, val):
-    t = Tapo(ip, "admin", SECRETS["password"])
+    try:
+        t = get_pytapo(ip)
+        _exec_pytapo(t, action, val)
+    except Exception:
+        PYTAPO_CLIENTS.pop(ip, None)
+        t = get_pytapo(ip)
+        _exec_pytapo(t, action, val)
+
+def _exec_pytapo(t, action, val):
     if action == "spotlight":
         on = bool(val)
         try:
