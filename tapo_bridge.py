@@ -60,20 +60,29 @@ def classify_kind(model):
         return "tapo-color"
     return "tapo-basic"
 
-def read_initial_nv(ip, kind):
+def read_pytapo_status(ip, kind):
+    nv = "Smart Mode" if kind in ("tapo-ptz", "tapo-color") else "Auto"
+    spot = "off"
     try:
         t = get_pytapo(ip)
         if kind in ("tapo-ptz", "tapo-color"):
             cfg = t.getNightVisionModeConfig()
             raw = cfg.get("image", {}).get("switch", {}).get("night_vision_mode", "md_night_vision")
             rev = {"md_night_vision": "Smart Mode", "wtl_night_vision": "Full-Color Mode", "inf_night_vision": "Infrared Mode"}
-            return rev.get(raw, "Smart Mode")
+            nv = rev.get(raw, "Smart Mode")
         else:
             raw = t.getDayNightMode()
             rev = {"auto": "Auto", "off": "Day", "on": "Night"}
-            return rev.get(raw, "Auto")
+            nv = rev.get(raw, "Auto")
+        if kind == "tapo-ptz":
+            ws = t.getWhitelampStatus()
+            spot = "on" if str(ws.get("status", 0)) == "1" else "off"
     except Exception:
-        return "Smart Mode" if kind in ("tapo-ptz", "tapo-color") else "Auto"
+        pass
+    return nv, spot
+
+def read_initial_nv(ip, kind):
+    return read_pytapo_status(ip, kind)[0]
 
 def parse_alert_category(raw_type):
     t = str(raw_type or "").lower().strip()
@@ -171,6 +180,13 @@ async def poll_loop():
                     entry["led"] = "on" if feats["led"] else "off"
                 if "pet_detection" in feats:
                     entry["petEnabled"] = "on" if feats["pet_detection"] else "off"
+
+                if now - entry.get("last_ext_sync", 0.0) >= 15.0:
+                    entry["last_ext_sync"] = now
+                    nv_val, spot_val = await asyncio.to_thread(read_pytapo_status, entry["ip"], entry["kind"])
+                    entry["nightVision"] = nv_val
+                    if entry["kind"] == "tapo-ptz":
+                        entry["spotlight"] = spot_val
 
                 ts = str(feats.get("last_alert_timestamp") or "")
                 atype = feats.get("last_alert_type")
