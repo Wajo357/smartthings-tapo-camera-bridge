@@ -234,6 +234,12 @@ end
 
 local function device_init(driver, device)
   device:set_field("last_sig", nil)
+  device:set_field("applied_profile", nil)
+  cosock.spawn(function() sync_all(driver) end)
+end
+
+local function device_info_changed(driver, device, event, args)
+  device:set_field("last_sig", nil)
   cosock.spawn(function() sync_all(driver) end)
 end
 
@@ -241,7 +247,8 @@ local tapo_driver = Driver("tapo-camera-bridge", {
   discovery = discovery_handler,
   lifecycle_handlers = {
     init = device_init,
-    added = device_init
+    added = device_init,
+    infoChanged = device_info_changed
   },
   capability_handlers = {
     [capabilities.switch.ID] = {
