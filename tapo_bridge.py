@@ -32,6 +32,88 @@ def get_lan_ip():
     finally:
         s.close()
 
+ONVIF_WORKERS = set()
+
+def _find_wsdl_dir():
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "venv")
+    for root, _, files in os.walk(base):
+        if "devicemgmt.wsdl" in files:
+            return root
+    return None
+
+def _onvif_listener_thread(entry):
+    ip = entry["ip"]
+    cam_user = SECRETS.get("camera_username")
+    cam_pass = SECRETS.get("camera_password")
+    wsdl_dir = _find_wsdl_dir()
+    if not cam_user or not cam_pass or not wsdl_dir:
+        return
+    try:
+        from onvif import ONVIFCamera
+    except Exception:
+        return
+
+    time.sleep(2.0)
+    announced = False
+    while entry["id"] in CAMERAS:
+        pullpoint = None
+        try:
+            cam = ONVIFCamera(ip, 2020, cam_user, cam_pass, wsdl_dir=wsdl_dir, adjust_time=True, no_cache=True)
+            events = cam.create_events_service()
+            sub = events.CreatePullPointSubscription({"InitialTerminationTime": "PT600S"})
+            pullpoint = cam.create_pullpoint_service(sub.SubscriptionReference.Address._value_1)
+            sub_ts = time.time()
+            if not announced:
+                print(f"[ONVIF] Subscribed (<1s alerts) -> {entry['name']} ({ip})")
+                announced = True
+            while entry["id"] in CAMERAS and (time.time() - sub_ts) < 480:
+                try:
+                    resp = pullpoint.PullMessages({"Timeout": "PT5S", "MessageLimit": 100})
+                    entry["onvif_alive_ts"] = time.time()
+                    entry["online"] = True
+                    entry["fail_count"] = 0
+                except Exception as pe:
+                    if "RemoteDisconnected" in str(pe) or "timed out" in str(pe).lower():
+                        entry["onvif_alive_ts"] = time.time()
+                        entry["online"] = True
+                        entry["fail_count"] = 0
+                    if "Fault" in type(pe).__name__ or "InvalidArgs" in str(pe) or "ResourceUnknown" in str(pe):
+                        raise
+                    continue
+                for msg in getattr(resp, "NotificationMessage", []) or []:
+                    items = {el.get("Name"): str(el.get("Value")).lower() for el in msg.Message._value_1.findall(".//{*}SimpleItem")}
+                    if items.get("IsMotion") == "true" or items.get("State") == "true":
+                        was_active = (entry.get("motion") == "active")
+                        entry["motion"] = "active"
+                        entry["onvif_motion_ts"] = time.time()
+                        if not was_active:
+                            print(f"[ONVIF Instant] {entry['name']} Motion -> active")
+                    elif items.get("IsMotion") == "false" and time.time() - entry.get("onvif_motion_ts", 0.0) > 10.0:
+                        entry["motion"] = "inactive"
+                    if items.get("IsPeople") == "false" or items.get("IsPerson") == "false":
+                        if time.time() - entry.get("onvif_motion_ts", 0.0) > 10.0:
+                            entry["person"] = "clear"
+                    elif items.get("IsPeople") == "true" or items.get("IsPerson") == "true":
+                        was_person = (entry.get("person") == "detected")
+                        entry["motion"] = "active"
+                        entry["person"] = "detected"
+                        entry["onvif_motion_ts"] = time.time()
+                        entry["onvif_person_ts"] = time.time()
+                        if not was_person:
+                            print(f"[ONVIF Instant] {entry['name']} Person -> detected")
+        except Exception as e:
+            msg_str = str(e)
+            if "Connection refused" in msg_str or "111" in msg_str:
+                time.sleep(300)
+            else:
+                time.sleep(15)
+        finally:
+            if pullpoint is not None:
+                try:
+                    pullpoint.Unsubscribe()
+                except Exception:
+                    pass
+
 def udp_beacon():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -78,7 +160,7 @@ def _read_pytapo_locked(ip, kind, strict=False):
         t = get_pytapo(ip)
     except Exception:
         if strict: raise
-        return nv, spot, alarm, track, patrol, patrol
+        return nv, spot, alarm, track, patrol
 
     try:
         if kind in ("tapo-ptz", "tapo-color"):
@@ -136,6 +218,18 @@ def _read_pytapo_locked(ip, kind, strict=False):
 
 def read_initial_nv(ip, kind):
     return read_pytapo_status(ip, kind)[0]
+
+def clear_all_sensors(entry):
+    entry["onvif_motion_ts"] = 0.0
+    entry["onvif_person_ts"] = 0.0
+    entry["active_until"] = 0.0
+    entry["motion"] = "inactive"
+    entry["person"] = "clear"
+    entry["pet"] = "clear"
+    entry["vehicle"] = "clear"
+    entry["lineCrossing"] = "clear"
+    entry["tamper"] = "clear"
+    entry["sound"] = "Clear"
 
 def parse_alert_category(raw_type):
     t = str(raw_type or "").lower().strip()
@@ -209,6 +303,9 @@ async def discover_cameras():
                     "active_until": 0.0,
                 }
                 print(f"[Discovered] {CAMERAS[did]['name']} ({model}, {kind}) @ {ip}")
+            if kind != "tapo-battery" and did not in ONVIF_WORKERS:
+                ONVIF_WORKERS.add(did)
+                threading.Thread(target=_onvif_listener_thread, args=(CAMERAS[did],), daemon=True).start()
             else:
                 CAMERAS[did]["dev"] = dev
                 CAMERAS[did]["ip"] = ip
@@ -226,7 +323,8 @@ async def _poll_one_camera(entry, now):
     if entry["kind"] == "tapo-battery":
         if entry["active_until"] > 0 and now >= entry["active_until"]:
             entry["active_until"] = 0.0
-            entry["motion"] = "inactive"
+            if time.time() - entry.get("onvif_motion_ts", 0.0) > 15.0:
+                    entry["motion"] = "inactive"
             entry["person"] = "clear"
             entry["pet"] = "clear"
             entry["vehicle"] = "clear"
@@ -237,6 +335,16 @@ async def _poll_one_camera(entry, now):
             return
         entry["last_bat_poll"] = now
 
+    if entry.get("onvif_motion_ts", 0.0) > 0 and (now - entry["onvif_motion_ts"]) > 15.0 and now >= entry.get("active_until", 0.0):
+        entry["onvif_motion_ts"] = 0.0
+        entry["onvif_person_ts"] = 0.0
+        entry["motion"] = "inactive"
+        entry["person"] = "clear"
+
+    if entry["kind"] != "tapo-battery" and (now - entry.get("onvif_alive_ts", 0.0)) < 30.0:
+        if (now - entry.get("last_kasa_poll", 0.0)) < 10.0:
+            return
+    entry["last_kasa_poll"] = now
     dev = entry["dev"]
     async with POLL_SEM:
         try:
@@ -246,6 +354,8 @@ async def _poll_one_camera(entry, now):
             entry["online"] = True
             entry["last_seen"] = now
             entry["power"] = "on" if feats.get("state", True) else "off"
+            if entry["power"] == "off":
+                clear_all_sensors(entry)
             if "battery_level" in feats and feats["battery_level"] is not None:
                 entry["battery"] = int(feats["battery_level"])
             if "led" in feats:
@@ -259,7 +369,10 @@ async def _poll_one_camera(entry, now):
                 entry["last_ts"] = ts
                 cat = parse_alert_category(atype)
                 entry["motion"] = "active"
-                entry["person"] = "detected" if cat == "person" else "clear"
+                if cat == "person" or (now - entry.get("onvif_person_ts", 0.0)) < 15.0:
+                    entry["person"] = "detected"
+                else:
+                    entry["person"] = "clear"
                 entry["pet"] = "detected" if cat == "pet" else "clear"
                 entry["vehicle"] = "detected" if cat == "vehicle" else "clear"
                 entry["lineCrossing"] = "detected" if cat == "Line Crossing" else "clear"
@@ -269,7 +382,8 @@ async def _poll_one_camera(entry, now):
                 print(f"[Alert] {entry['name']}: type={atype} -> cat={cat} ({ts})")
             elif entry["active_until"] > 0 and now >= entry["active_until"]:
                 entry["active_until"] = 0.0
-                entry["motion"] = "inactive"
+                if time.time() - entry.get("onvif_motion_ts", 0.0) > 15.0:
+                    entry["motion"] = "inactive"
                 entry["person"] = "clear"
                 entry["pet"] = "clear"
                 entry["vehicle"] = "clear"
@@ -277,7 +391,9 @@ async def _poll_one_camera(entry, now):
             entry["tamper"] = "clear"
             entry["sound"] = "Clear"
         except Exception as e:
-            if entry["kind"] == "tapo-battery" and (now - entry.get("last_seen", now)) < 86400:
+            if (now - entry.get("onvif_alive_ts", 0.0)) < 30.0:
+                entry["online"] = True
+            elif entry["kind"] == "tapo-battery" and (now - entry.get("last_seen", now)) < 86400:
                 entry["online"] = True
             else:
                 entry["fail_count"] = entry.get("fail_count", 0) + 1
@@ -434,6 +550,8 @@ async def handle_command(request):
         if target == "main":
             await entry["dev"].set_state(on)
             entry["power"] = "on" if on else "off"
+            if not on:
+                clear_all_sensors(entry)
             print(f"[Cmd] {entry['name']} Privacy/Power -> {entry['power']}")
         elif target in ("spotlight", "autoAlarm", "autoTrack", "patrol"):
             entry[target] = "on" if on else "off"

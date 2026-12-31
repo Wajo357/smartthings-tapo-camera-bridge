@@ -69,6 +69,10 @@ During `./install.sh`:
 
 ---
 
+
+### Optional: Sub-Second (<1–2s) ONVIF Instant Alerts
+For powered cameras (`C110`, `C120`, `C310`, `C320WS`, `C520WS`), enabling **Camera Account** in the Tapo app (**Camera Settings → Advanced Settings → Camera Account**) and entering those credentials during `./install.sh` (or in `tapo_secrets.json` as `"camera_username"` and `"camera_password"`) enables local ONVIF PullPoint event streaming for **<1–2 second** Motion and Person notifications over LAN. Cameras without a Camera Account (including battery cameras) automatically fall back to standard local polling with zero configuration needed.
+
 ## Sample SmartThings Routines
 
 ### 1. Pet / Animal Detected in Yard → Alert or Turn On Lights

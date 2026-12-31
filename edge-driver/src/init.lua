@@ -346,7 +346,7 @@ local tapo_driver = Driver("tapo-camera-bridge", {
   }
 })
 
-tapo_driver:call_on_schedule(3, function()
+tapo_driver:call_on_schedule(1, function()
   sync_all(tapo_driver)
 end, "tapo-poll")
 

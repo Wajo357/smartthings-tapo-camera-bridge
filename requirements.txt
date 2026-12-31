@@ -1,3 +1,4 @@
 aiohttp>=3.9.0
 python-kasa>=0.7.0
 pytapo>=3.3.0
+onvif-zeep>=0.2.12

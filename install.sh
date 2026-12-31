@@ -25,10 +25,20 @@ if [ ! -f "tapo_secrets.json" ]; then
   read -rp "Enter your TP-Link / Tapo Cloud email: " TP_USER
   read -rsp "Enter your TP-Link / Tapo Cloud password: " TP_PASS
   echo ""
+  echo "Optional: Enter your Tapo Camera Account (Device Settings -> Advanced -> Camera Account)"
+  echo "for <1-2s local ONVIF instant Motion/Person alerts (or press Enter to skip):"
+  read -rp "Camera Account username [optional]: " CAM_USER
+  CAM_PASS=""
+  if [ -n "$CAM_USER" ]; then
+    read -rsp "Camera Account password: " CAM_PASS
+    echo ""
+  fi
   cat << JSON > tapo_secrets.json
 {
   "username": "$TP_USER",
-  "password": "$TP_PASS"
+  "password": "$TP_PASS",
+  "camera_username": "$CAM_USER",
+  "camera_password": "$CAM_PASS"
 }
 JSON
   chmod 600 tapo_secrets.json
